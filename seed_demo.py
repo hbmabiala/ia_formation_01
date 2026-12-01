@@ -74,11 +74,11 @@ conn.execute('''
 # 5. Téléchargements
 conn.execute('''
     INSERT OR IGNORE INTO document_downloads (user_id, course_id, module_id, doc_type, filename)
-    VALUES (?, 101, 1, 'PDF', 'SGCI_TCHIA_SUPPORT_COURS_CONFORMITE_M1_V1.pdf')
+    VALUES (?, 101, 1, 'PDF', 'SGCI_MALAM'IA_SUPPORT_COURS_CONFORMITE_M1_V1.pdf')
 ''', (u1,))
 conn.execute('''
     INSERT OR IGNORE INTO document_downloads (user_id, course_id, module_id, doc_type, filename)
-    VALUES (?, 102, 1, 'PPTX', 'SGCI_TCHIA_PRESENTATION_RISQUES_M1_V1.pptx')
+    VALUES (?, 102, 1, 'PPTX', 'SGCI_MALAM'IA_PRESENTATION_RISQUES_M1_V1.pptx')
 ''', (u1,))
 
 conn.commit()

@@ -1,5 +1,5 @@
 """
-TEST SUITE AUTOMATISEE — SOLUTION T-chIA (SOCIETE GENERALE COTE D'IVOIRE)
+TEST SUITE AUTOMATISEE — SOLUTION MALAM'IA (SOCIETE GENERALE COTE D'IVOIRE)
 Verification des 12 cas d'usage exiges par le cahier des charges.
 """
 
@@ -24,7 +24,7 @@ from ai_generator import (
 
 def run_all_tests():
     print("=" * 70)
-    print("DEBUT DE LA SUITE DE TESTS T-chIA — SGCI")
+    print("DEBUT DE LA SUITE DE TESTS MALAM'IA — SGCI")
     print("=" * 70)
     
     passed_count = 0
@@ -55,22 +55,22 @@ def run_all_tests():
         clean_html = re.sub(r'<script[\s\S]*?</script>', '', html_content)
         assert 'IA Tutor' not in clean_html, "ERREUR: 'IA Tutor' trouve dans l'interface utilisateur de index.html !"
         assert 'Hologramme' not in clean_html, "ERREUR: Le terme 'Hologramme' subsiste dans l'UI !"
-        print("[OK] [CAS 2 / 12] : Remplacement integral valide ('T-chIA' remplace 'IA Tutor' et 'Hologramme').")
+        print("[OK] [CAS 2 / 12] : Remplacement integral valide ('MALAM\'IA' remplace 'IA Tutor' et 'Hologramme').")
         passed_count += 1
     except Exception as e:
         print(f"[FAIL] [CAS 2 / 12] : {e}")
 
     # -------------------------------------------------------------
-    # CAS 3 : En-tete officiel SGCI & T-chIA
+    # CAS 3 : En-tete officiel SGCI & MALAM'IA
     # -------------------------------------------------------------
     try:
         with open('index.html', 'r', encoding='utf-8') as f:
             html_content = f.read()
             
         assert 'logo.png' in html_content, "ERREUR: Le logo SGCI est absent de l'en-tete !"
-        assert 'T-chIA' in html_content, "ERREUR: La marque T-chIA est absente de la navigation !"
+        assert "MALAM'IA" in html_content, "ERREUR: La marque MALAM'IA est absente de la navigation !"
         assert 'current-user-display' in html_content, "ERREUR: L'affichage du profil utilisateur est absent !"
-        print("[OK] [CAS 3 / 12] : En-tete standard SGCI [Logo] [T-chIA] [Utilisateur] conforme.")
+        print("[OK] [CAS 3 / 12] : En-tete standard SGCI [Logo] [MALAM'IA] [Utilisateur] conforme.")
         passed_count += 1
     except Exception as e:
         print(f"[FAIL] [CAS 3 / 12] : {e}")
@@ -83,8 +83,8 @@ def run_all_tests():
         doc_name_pptx = generate_standard_document_name("Conformite Bancaire", "PRESENTATION", 2, "pptx")
         
         today_str = datetime.now().strftime('%Y%m%d')
-        expected_prefix_pdf = f"SGCI_TCHIA_SUPPORT_COURS_MANAGEMENT_DES_RISQUES_M1_V1_{today_str}.pdf"
-        expected_prefix_pptx = f"SGCI_TCHIA_PRESENTATION_CONFORMITE_BANCAIRE_M2_V1_{today_str}.pptx"
+        expected_prefix_pdf = f"SGCI_MALAM'IA_SUPPORT_COURS_MANAGEMENT_DES_RISQUES_M1_V1_{today_str}.pdf"
+        expected_prefix_pptx = f"SGCI_MALAM'IA_PRESENTATION_CONFORMITE_BANCAIRE_M2_V1_{today_str}.pptx"
         
         assert doc_name_pdf == expected_prefix_pdf, f"Attendu: {expected_prefix_pdf}, Obtenu: {doc_name_pdf}"
         assert doc_name_pptx == expected_prefix_pptx, f"Attendu: {expected_prefix_pptx}, Obtenu: {doc_name_pptx}"
@@ -332,7 +332,7 @@ def run_all_tests():
         assert exp_res.status_code == 200, f"Export API failed with status {exp_res.status_code}: {exp_res.data}"
         assert 'text/csv' in exp_res.content_type
         csv_text = exp_res.data.decode('utf-8')
-        assert 'Matricule' in csv_text and 'T-chIA' in csv_text, f"CSV content missing Matricule or T-chIA: {csv_text[:200]}"
+        assert 'Matricule' in csv_text and "MALAM'IA" in csv_text, f"CSV content missing Matricule or MALAM'IA: {csv_text[:200]}"
         print("[OK] [CAS 12 / 12] : Dashboard enrichi (KPIs, connectes en direct, telechargements, export CSV).")
         passed_count += 1
     except Exception as e:
@@ -346,7 +346,7 @@ def run_all_tests():
     print("=" * 70)
     
     if passed_count == total_tests:
-        print("TOUS LES TESTS SONT AU VERT ! CONFORMITE T-chIA 100% ATTEINTE.")
+        print("TOUS LES TESTS SONT AU VERT ! CONFORMITE MALAM'IA 100% ATTEINTE.")
         return 0
     else:
         print(f"ATTENTION : {total_tests - passed_count} test(s) ont echoue.")

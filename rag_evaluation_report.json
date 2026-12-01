@@ -1,87 +1,68 @@
 {
-  "timestamp": "2026-09-08 05:08:27",
-  "course_id": 76,
-  "course_title": "COMPRENDRE LA PYRAMIDE DE MASLOW",
-  "base_id": "3e5fc339-5451-4640-bb5a-388bac252522",
-  "total_tests": 5,
+  "timestamp": "2026-11-11 12:12:01",
+  "course_id": 159,
+  "course_title": "TEST_video",
+  "base_id": "3748d172-0155-4f31-8090-e50252b95237",
+  "total_tests": 3,
   "averages": {
-    "context_relevance": 95.0,
+    "context_relevance": 98.3,
     "groundedness": 100.0,
     "answer_relevance": 100.0,
-    "global_rag_score": 98.3,
-    "retrieval_latency_ms": 494.9,
-    "total_latency_ms": 1972.2
+    "global_rag_score": 99.4,
+    "retrieval_latency_ms": 189.0,
+    "total_latency_ms": 3529.9
   },
   "tests": [
     {
       "test_id": 1,
-      "question": "Quels sont les cinq niveaux de besoins selon la pyramide de Maslow ?",
-      "chunks_count": 2,
-      "retrieval_ms": 1147.6,
-      "generation_ms": 2189.6,
-      "total_latency_ms": 3337.2,
-      "answer": "Les cinq niveaux de besoins selon la pyramide de Maslow sont : physiologiques, de sécurité, d'amour/appartenance, d'estime de soi et de réalisation de soi.",
-      "context_relevance": 95,
+      "question": "De quoi traite ce cours sur TEST_video ?",
+      "chunks_count": 1,
+      "chunks": [
+        "Cette formation aborde la gestion des risques opérationnels liés aux ruptures d'infrastructures de télécommunication et aux décisions souveraines de restriction d'internet. Notions clés : 1. Risque souverain et décision régalienne : le gouvernement peut restreindre les réseaux pour des impératifs de sécurité publique. 2. Impact bancaire : arrêt des services e-banking, suspension des compensations électroniques, risque de liquidité. 3. Plan de Continuité d'Activité (PCA) : dispositifs de secours, liaisons satellites/dédiées, procédures manuelles validées. 4. Gouvernance de Crise : cellule de crise SGCI, communication ciblée envers la Banque Centrale, la commission bancaire et la clientèle Corporate. 5. Rôle des managers : encadrement des équipes en mode dégradé, veille prudentielle et respect du cadre réglementaire."
+      ],
+      "retrieval_ms": 218.7,
+      "generation_ms": 2332.2,
+      "total_latency_ms": 2550.9,
+      "answer": "Ce cours traite de la gestion des risques opérationnels liés aux ruptures d'infrastructures de télécommunication et aux décisions souveraines de restriction d'internet.",
+      "context_relevance": 100,
       "groundedness": 100,
       "answer_relevance": 100,
-      "rag_score": 98.3,
-      "judge_comment": "Le contexte fournit de manière exhaustive et claire la liste des cinq niveaux, permettant une réponse parfaitement fidèle et directe à la question."
+      "rag_score": 100.0,
+      "judge_comment": "Le contexte est parfaitement pertinent et direct, la réponse est entièrement fondée sur celui-ci et répond de manière claire et précise à la question posée."
     },
     {
       "test_id": 2,
-      "question": "Qu'est-ce qu'un besoin physiologique ?",
-      "chunks_count": 2,
-      "retrieval_ms": 268.1,
-      "generation_ms": 1412.1,
-      "total_latency_ms": 1680.2,
-      "answer": "Un besoin physiologique est un besoin fondamental lié au maintien de la vie, incluant la faim, la soif, la survie, la sexualité, le repos et la gestion de la douleur.",
-      "context_relevance": 85,
+      "question": "Quels sont les points cles a retenir ?",
+      "chunks_count": 1,
+      "chunks": [
+        "Cette formation aborde la gestion des risques opérationnels liés aux ruptures d'infrastructures de télécommunication et aux décisions souveraines de restriction d'internet. Notions clés : 1. Risque souverain et décision régalienne : le gouvernement peut restreindre les réseaux pour des impératifs de sécurité publique. 2. Impact bancaire : arrêt des services e-banking, suspension des compensations électroniques, risque de liquidité. 3. Plan de Continuité d'Activité (PCA) : dispositifs de secours, liaisons satellites/dédiées, procédures manuelles validées. 4. Gouvernance de Crise : cellule de crise SGCI, communication ciblée envers la Banque Centrale, la commission bancaire et la clientèle Corporate. 5. Rôle des managers : encadrement des équipes en mode dégradé, veille prudentielle et respect du cadre réglementaire."
+      ],
+      "retrieval_ms": 179.4,
+      "generation_ms": 3714.7,
+      "total_latency_ms": 3894.1,
+      "answer": "Les points clés sont l'anticipation du risque souverain et de ses impacts bancaires, la mise en œuvre d'un Plan de Continuité d'Activité et d'une gouvernance de crise structurée, incluant une communication ciblée et le rôle essentiel des managers.",
+      "context_relevance": 100,
       "groundedness": 100,
       "answer_relevance": 100,
-      "rag_score": 95.0,
-      "judge_comment": "Le contexte fournit précisément la définition et les exemples nécessaires, malgré la présence d'informations périphériques sur la théorie de Maslow non essentielles à la question."
+      "rag_score": 100.0,
+      "judge_comment": "Le contexte est parfaitement ciblé sur la question, et la réponse synthétise fidèlement et directement les points clés mentionnés."
     },
     {
       "test_id": 3,
-      "question": "Comment satisfaire le besoin d'estime dans le cadre professionnel ?",
-      "chunks_count": 2,
-      "retrieval_ms": 390.0,
-      "generation_ms": 1521.2,
-      "total_latency_ms": 1911.2,
-      "answer": "En garantissant l'autonomie du collaborateur et en valorisant ses compétences.",
+      "question": "Quelles sont les bonnes pratiques recommandees ?",
+      "chunks_count": 1,
+      "chunks": [
+        "Cette formation aborde la gestion des risques opérationnels liés aux ruptures d'infrastructures de télécommunication et aux décisions souveraines de restriction d'internet. Notions clés : 1. Risque souverain et décision régalienne : le gouvernement peut restreindre les réseaux pour des impératifs de sécurité publique. 2. Impact bancaire : arrêt des services e-banking, suspension des compensations électroniques, risque de liquidité. 3. Plan de Continuité d'Activité (PCA) : dispositifs de secours, liaisons satellites/dédiées, procédures manuelles validées. 4. Gouvernance de Crise : cellule de crise SGCI, communication ciblée envers la Banque Centrale, la commission bancaire et la clientèle Corporate. 5. Rôle des managers : encadrement des équipes en mode dégradé, veille prudentielle et respect du cadre réglementaire."
+      ],
+      "retrieval_ms": 168.9,
+      "generation_ms": 3975.8,
+      "total_latency_ms": 4144.8,
+      "answer": "Les bonnes pratiques recommandent la mise en œuvre de Plans de Continuité d'Activité (PCA) incluant dispositifs de secours et procédures manuelles, l'activation d'une gouvernance de crise structurée, et l'encadrement des équipes en mode dégradé avec veille prudentielle.",
       "context_relevance": 95,
       "groundedness": 100,
       "answer_relevance": 100,
       "rag_score": 98.3,
-      "judge_comment": "Le contexte est très pertinent en fournissant les actions managériales spécifiques au besoin d'estime (niveau 4), et la réponse est concise, directe et entièrement fondée sur ce contexte."
-    },
-    {
-      "test_id": 4,
-      "question": "Quel niveau de besoin concerne la recherche de securite de l'emploi ?",
-      "chunks_count": 2,
-      "retrieval_ms": 238.7,
-      "generation_ms": 1090.3,
-      "total_latency_ms": 1329.0,
-      "answer": "La recherche de sécurité de l'emploi concerne le deuxième niveau de la pyramide de Maslow : le besoin de protection et de sécurité.",
-      "context_relevance": 100,
-      "groundedness": 100,
-      "answer_relevance": 100,
-      "rag_score": 100.0,
-      "judge_comment": "Le contexte fourni est parfaitement pertinent et riche, la réponse est entièrement fondée sur les informations extraites et répond directement et précisément à la question posée."
-    },
-    {
-      "test_id": 5,
-      "question": "Quel est le besoin situe tout au sommet de la pyramide ?",
-      "chunks_count": 2,
-      "retrieval_ms": 430.2,
-      "generation_ms": 1172.9,
-      "total_latency_ms": 1603.2,
-      "answer": "Le besoin situé au sommet de la pyramide est le besoin de réalisation de soi, qui correspond à la dimension spirituelle et au dépassement de soi.",
-      "context_relevance": 100,
-      "groundedness": 100,
-      "answer_relevance": 100,
-      "rag_score": 100.0,
-      "judge_comment": "Le contexte contient précisément l'information demandée et la réponse est factuellement exacte, directe et totalement étayée par le texte source."
+      "judge_comment": "Le contexte fournit toutes les bonnes pratiques demandées avec une clarté suffisante, ce qui permet une réponse entièrement fondée et parfaitement pertinente à la question."
     }
   ]
 }

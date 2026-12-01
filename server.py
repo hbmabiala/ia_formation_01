@@ -18,6 +18,7 @@ from google import genai
 from google.genai import types
 from fpdf import FPDF
 import uuid
+import threading
 from ai_generator import (
     generate_course_from_file, 
     get_chroma_collection, 
@@ -656,7 +657,64 @@ def create_course():
         tutor_voice = voice_prof['id']
         edge_voice = voice_prof['edge_voice']
 
-        # 3. Génération complète : PPTX, PDF, Audio Narration Edge-TTS, Timestamps, ChromaDB RAG
+        # Enregistrement initial de la tâche
+        _course_creation_tasks[task_id] = {
+            'task_id': task_id,
+            'status': 'processing',
+            'progress': 5,
+            'message': 'Initialisation et préparation du fichier...',
+            'result': None,
+            'error': None
+        }
+
+        # Si le client demande explicitement une exécution synchrone (ex: tests ou scripts)
+        is_sync = request.args.get('sync', '').lower() == 'true' or request.form.get('sync', '').lower() == 'true'
+        if is_sync:
+            _async_course_creation_worker(
+                task_id, raw_filepath, title, desc, domain, duration, level,
+                visibility, target_directions, target_postes, thumbnail_url,
+                edge_voice, tutor_voice, voice_prof, api_key
+            )
+            task_info = _course_creation_tasks.get(task_id, {})
+            if task_info.get('status') == 'completed':
+                return jsonify(task_info['result'])
+            else:
+                return jsonify({'error': task_info.get('error', 'Erreur de génération')}), 500
+
+        # Mode asynchrone non-bloquant par défaut (évite tout 504 Gateway Timeout)
+        worker_thread = threading.Thread(
+            target=_async_course_creation_worker,
+            args=(
+                task_id, raw_filepath, title, desc, domain, duration, level,
+                visibility, target_directions, target_postes, thumbnail_url,
+                edge_voice, tutor_voice, voice_prof, api_key
+            ),
+            daemon=True
+        )
+        worker_thread.start()
+
+        return jsonify({
+            'success': True,
+            'async': True,
+            'task_id': task_id,
+            'message': 'Génération du cours lancée en arrière-plan'
+        })
+        
+    except Exception as e:
+        traceback.print_exc()
+        return jsonify({'error': str(e)}), 500
+
+# Registre des tâches de création asynchrone
+_course_creation_tasks = {}
+
+def _async_course_creation_worker(task_id, raw_filepath, title, desc, domain, duration, level, visibility, target_directions, target_postes, thumbnail_url, edge_voice, tutor_voice, voice_prof, api_key):
+    def on_progress(msg, pct):
+        if task_id in _course_creation_tasks:
+            _course_creation_tasks[task_id]['progress'] = pct
+            _course_creation_tasks[task_id]['message'] = msg
+
+    try:
+        on_progress("Traitement du document et initialisation...", 10)
         import pythoncom
         pythoncom.CoInitialize()
         try:
@@ -668,6 +726,7 @@ def create_course():
                 output_dir=PDF_FOLDER,
                 api_key=api_key,
                 desc=desc,
+                progress_callback=on_progress,
                 tutor_voice=edge_voice
             )
         finally:
@@ -685,10 +744,9 @@ def create_course():
         
         script_json = json.dumps(gen_result.get('script', []))
         slides_json = json.dumps(gen_result.get('slides_data', []))
-        
         quiz_data_json = gen_result.get('quiz_data', '')
         
-        # 4. Sauvegarder dans SQLite
+        # Sauvegarder dans SQLite
         conn = get_db_connection()
         cur = conn.cursor()
         cur.execute('''
@@ -706,8 +764,8 @@ def create_course():
         new_id = cur.lastrowid
         conn.commit()
         conn.close()
-        
-        return jsonify({
+
+        result_payload = {
             'success': True,
             'id': new_id,
             'pdf_url': pdf_url,
@@ -723,11 +781,37 @@ def create_course():
             'slides_data': gen_result.get('slides_data', []),
             'base_filename': task_id,
             'has_quiz': bool(quiz_data_json)
-        })
-        
+        }
+
+        _course_creation_tasks[task_id] = {
+            'task_id': task_id,
+            'status': 'completed',
+            'progress': 100,
+            'message': 'Formation finalisée avec succès !',
+            'result': result_payload,
+            'error': None
+        }
+
     except Exception as e:
         traceback.print_exc()
-        return jsonify({'error': str(e)}), 500
+        if os.path.exists(raw_filepath):
+            try: os.remove(raw_filepath)
+            except Exception: pass
+        _course_creation_tasks[task_id] = {
+            'task_id': task_id,
+            'status': 'error',
+            'progress': 100,
+            'message': f"Erreur : {str(e)}",
+            'result': None,
+            'error': str(e)
+        }
+
+@app.route('/api/course_tasks/<task_id>', methods=['GET'])
+def get_course_task_status(task_id):
+    task = _course_creation_tasks.get(task_id)
+    if not task:
+        return jsonify({'error': 'Tâche introuvable'}), 404
+    return jsonify(task)
 
 @app.route('/api/courses', methods=['GET'])
 def get_courses():
@@ -1506,7 +1590,7 @@ def submit_oral_evaluation(id):
         if api_key and transcript:
             client = genai.Client(api_key=api_key)
             eval_prompt = f"""
-            Tu es un jury d'évaluation expert de la Société Générale Côte d'Ivoire (SGCI / T-chIA).
+            Tu es un jury d'évaluation expert de la Société Générale Côte d'Ivoire (SGCI / MALAM'IA).
             Un apprenant présente son test oral pour la formation : "{course['title']}" (Domaine : {course['domain']}).
             Transcription de son intervention :
             "{transcript}"
@@ -3204,7 +3288,7 @@ def export_admin_pilotage():
     refresh_assignment_statuses(conn=conn)
     rows = conn.execute('''
         SELECT 
-            'T-chIA' AS "Solution_LMS",
+            'MALAM''IA' AS "Solution_LMS",
             u.matricule AS "Matricule",
             u.nom AS "Nom",
             u.prenom AS "Prenom",
@@ -3240,7 +3324,7 @@ def export_admin_pilotage():
     return Response(
         csv_str,
         mimetype='text/csv; charset=utf-8',
-        headers={'Content-Disposition': f'attachment; filename=SGCI_TCHIA_PILOTAGE_FORMATION_{d_str}.csv'}
+        headers={'Content-Disposition': f"attachment; filename=SGCI_MALAM'IA_PILOTAGE_FORMATION_{d_str}.csv"}
     )
 
 # Route de téléchargement standardisé des supports (Section 4 & plan d'archivage SGCI)
@@ -3330,6 +3414,107 @@ def serve_pdf(filename):
             std_name = generate_standard_document_name(course_title, type_label, 1, 1, ext)
             return send_from_directory(PDF_FOLDER, filename, as_attachment=True, download_name=std_name)
     return send_from_directory(PDF_FOLDER, filename)
+# ==============================================================================
+# MODULE D'EVALUATION & BENCHMARK RAG (CHROMA DB + GEMINI) - EXCLUSIF SUPER ADMIN
+# ==============================================================================
+
+def check_superadmin_auth():
+    """
+    Vérifie que la requête provient d'un compte Super Administrateur.
+    Contrôle strict pour la production.
+    """
+    user_id = (
+        request.headers.get('X-User-Id') or 
+        request.args.get('user_id') or 
+        (request.is_json and request.json and request.json.get('user_id'))
+    )
+    if not user_id:
+        return None, (jsonify({'success': False, 'error': 'Authentification requise'}), 401)
+    
+    conn = get_db_connection()
+    try:
+        user = conn.execute("SELECT id, matricule, nom, prenom, role FROM users WHERE id = ?", (user_id,)).fetchone()
+    finally:
+        conn.close()
+        
+    if not user:
+        return None, (jsonify({'success': False, 'error': 'Utilisateur introuvable'}), 404)
+        
+    if user['role'] != 'superadmin':
+        return None, (jsonify({'success': False, 'error': 'Accès interdit : rôle Super Administrateur requis'}), 403)
+        
+    return dict(user), None
+
+@app.route('/api/admin/rag_evaluation', methods=['GET'])
+def get_rag_evaluation_data():
+    user, err_resp = check_superadmin_auth()
+    if err_resp:
+        return err_resp
+        
+    try:
+        import evaluate_rag
+        courses = evaluate_rag.get_evaluable_courses()
+        latest_report = evaluate_rag.get_latest_report()
+        return jsonify({
+            'success': True,
+            'courses': courses,
+            'latest_report': latest_report,
+            'timestamp': datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        })
+    except Exception as e:
+        traceback.print_exc()
+        return jsonify({'success': False, 'error': f"Erreur lors de la récupération des données d'évaluation: {str(e)}"}), 500
+
+@app.route('/api/admin/rag_evaluation/run', methods=['POST'])
+def run_rag_evaluation_api():
+    user, err_resp = check_superadmin_auth()
+    if err_resp:
+        return err_resp
+        
+    data = request.json or {}
+    course_base_id = (data.get('course_base_id') or data.get('base_id') or '').strip()
+    mode = data.get('mode', 'benchmark') # 'benchmark' ou 'single'
+    custom_query = (data.get('query') or '').strip()
+    n_results = int(data.get('n_results') or 3)
+    
+    try:
+        import evaluate_rag
+        
+        if mode == 'single' and custom_query:
+            # Mode test unitaire rapide
+            report = evaluate_rag.run_evaluation(course_base_id=course_base_id or None, questions=[custom_query])
+        else:
+            # Mode benchmark complet
+            report = evaluate_rag.run_evaluation(course_base_id=course_base_id or None)
+            
+        if not report:
+            return jsonify({'success': False, 'error': "L'évaluation n'a produit aucun résultat."}), 500
+            
+        return jsonify({
+            'success': True,
+            'report': report,
+            'executed_by': user['matricule']
+        })
+    except Exception as e:
+        traceback.print_exc()
+        return jsonify({'success': False, 'error': f"Erreur pendant l'exécution de l'évaluation RAG: {str(e)}"}), 500
+
+@app.route('/api/admin/rag_evaluation/export', methods=['GET'])
+def export_rag_evaluation_report():
+    user, err_resp = check_superadmin_auth()
+    if err_resp:
+        return err_resp
+        
+    report_file = os.path.join(os.path.dirname(os.path.abspath(__file__)), "rag_evaluation_report.json")
+    if not os.path.exists(report_file):
+        return jsonify({'success': False, 'error': "Aucun rapport d'évaluation disponible pour le téléchargement."}), 404
+        
+    return send_file(
+        report_file,
+        mimetype='application/json',
+        as_attachment=True,
+        download_name=f"SGCI_RAG_Evaluation_Report_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json"
+    )
 
 basedir = os.path.abspath(os.path.dirname(__file__))
 

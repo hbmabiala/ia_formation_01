@@ -3,26 +3,34 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>T-chIA — Société Générale Côte d'Ivoire</title>
+    <title>MALAM'IA — Société Générale Côte d'Ivoire</title>
     <link rel="icon" type="image/png" href="logo.png">
     <link rel="stylesheet" href="style.css">
-    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.0.0"></script>
-    <!-- Script PDF.js -->
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script src="static/libs/chart.js"></script>
+    <script src="static/libs/chartjs-plugin-datalabels.min.js"></script>
+    <!-- Script PDF.js (Local) -->
+    <script src="static/libs/pdf.min.js"></script>
     <script>
-        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'static/libs/pdf.worker.min.js';
     </script>
 </head>
 <body>
 
     <!-- Ecran de connexion (Sécurisé : aucun credential affiché dans l'UI - Section 5) -->
-    <div id="login-screen" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #f0f2f5; display: flex; justify-content: center; align-items: center; z-index: 9999;">
-        <div style="background: white; padding: 38px 40px; border-radius: 14px; width: 430px; text-align: center; box-shadow: 0 12px 30px rgba(0,0,0,0.08); border: 1px solid #e2e8f0;">
+    <div id="login-screen" style="position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #f0f2f5; display: flex; justify-content: center; align-items: center; z-index: 9999; padding: 16px; box-sizing: border-box;">
+        <script>
+            // Masquer immédiatement si l'utilisateur est déjà connecté pour éviter le flash à l'actualisation
+            try {
+                if (sessionStorage.getItem('ia_formation_user') || localStorage.getItem('ia_formation_user')) {
+                    document.getElementById('login-screen').style.display = 'none';
+                }
+            } catch(e) {}
+        </script>
+        <div class="login-card" style="background: white; padding: 38px 40px; border-radius: 14px; width: 100%; max-width: 430px; box-sizing: border-box; text-align: center; box-shadow: 0 12px 30px rgba(0,0,0,0.08); border: 1px solid #e2e8f0;">
             <div style="margin-bottom: 20px;">
                 <img src="logo.png" alt="Société Générale Côte d'Ivoire" style="height: 52px; max-width: 100%; object-fit: contain;">
             </div>
-            <h2 style="margin: 0 0 4px 0; color: #0f172a; font-size: 24px; font-weight: 800; letter-spacing: -0.5px;">T-chIA</h2>
+            <h2 style="margin: 0 0 4px 0; color: #0f172a; font-size: 24px; font-weight: 800; letter-spacing: -0.5px;">MALAM'IA</h2>
             <p style="color: #64748b; font-size: 13.5px; margin: 0 0 24px 0; font-weight: 500;">Plateforme de Formation Professionnelle Intelligente</p>
             
             <div style="text-align: left; margin-bottom: 14px;">
@@ -47,7 +55,7 @@
                 <div style="display: flex; align-items: center; gap: 14px;">
                     <img src="logo.png" alt="SGCI" style="height: 36px; background: white; padding: 4px 8px; border-radius: 6px;">
                     <div>
-                        <h2 style="margin: 0; font-size: 18px; font-weight: 800; color: white;">Transparence & Cadre d'Usage de l'IA (T-chIA)</h2>
+                        <h2 style="margin: 0; font-size: 18px; font-weight: 800; color: white;">Transparence & Cadre d'Usage de l'IA (MALAM'IA)</h2>
                         <span style="font-size: 12px; color: #cbd5e1;">Société Générale Côte d'Ivoire • Charte éthique & RGPD</span>
                     </div>
                 </div>
@@ -68,12 +76,12 @@
                 </div>
 
                 <div style="background: #f8fafc; border-left: 4px solid #e9041e; padding: 12px 16px; border-radius: 0 8px 8px 0; margin-bottom: 18px;">
-                    <strong>Information préalable obligatoire :</strong> Conformément aux règles de gouvernance interne de Société Générale Côte d'Ivoire et aux exigences réglementaires relatives à l'intelligence artificielle (notamment principes RGPD et cadre européen applicable à l'IA), l'accès à la solution T-chIA requiert votre consentement explicite.
+                    <strong>Information préalable obligatoire :</strong> Conformément aux règles de gouvernance interne de Société Générale Côte d'Ivoire et aux exigences réglementaires relatives à l'intelligence artificielle (notamment principes RGPD et cadre européen applicable à l'IA), l'accès à la solution MALAM'IA requiert votre consentement explicite.
                 </div>
 
                 <h4 style="color: #0f172a; margin: 14px 0 6px 0; font-size: 14.5px;">1. Rôle et fonctionnement de l'Intelligence Artificielle</h4>
                 <p style="margin: 0 0 10px 0;">
-                    T-chIA intègre des modèles d'intelligence artificielle générative pour synthétiser des contenus pédagogiques officiels de la banque, animer des parcours interactifs (voix de synthèse, réponses aux questions sur les supports) et proposer des diagnostics formatifs personnalisés.
+                    MALAM'IA intègre des modèles d'intelligence artificielle générative pour synthétiser des contenus pédagogiques officiels de la banque, animer des parcours interactifs (voix de synthèse, réponses aux questions sur les supports) et proposer des diagnostics formatifs personnalisés.
                 </p>
 
                 <h4 style="color: #0f172a; margin: 14px 0 6px 0; font-size: 14.5px;">2. Limites technologiques et rôle de l'apprenant</h4>
@@ -106,25 +114,40 @@
             <div style="padding: 16px 28px; background: #f8fafc; border-top: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center;">
                 <span style="font-size: 12px; color: #64748b;">Version du Disclosure : 1.0 (Validée Compliance/SGCI)</span>
                 <button type="button" id="btn-accept-disclosure" onclick="submitUserConsent()" class="submit-btn" style="width: auto; padding: 10px 24px; font-size: 13.5px; font-weight: 700; background: #cbd5e1; border: none; cursor: not-allowed; border-radius: 8px;" disabled>
-                    Accepter et accéder à T-chIA →
+                    Accepter et accéder à MALAM'IA →
                 </button>
             </div>
         </div>
     </div>
 
-    <!-- Ecran de chargement -->
+    <!-- Ecran de chargement moderne SGCI avec jauge de progression en temps réel -->
     <div id="loading-overlay" class="loading-overlay" style="display: none;">
         <div class="loader"></div>
-        <p>Analyse du document et création de la formation<br><small>Veuillez patienter</small></p>
+        <div style="max-width: 460px; width: 90%; background: #ffffff; padding: 25px 30px; border-radius: 14px; box-shadow: 0 10px 30px rgba(0,0,0,0.12); border: 1px solid #e2e8f0; text-align: center;">
+            <h3 style="font-size: 17px; font-weight: 700; color: #0f172a; margin-bottom: 6px;">Création de votre formation MALAM'IA</h3>
+            <p id="loading-overlay-message" style="font-size: 13.5px; font-weight: 600; color: #475569; margin-bottom: 15px;">Initialisation et analyse du contenu...</p>
+            
+            <!-- Barre de progression dynamique -->
+            <div style="width: 100%; height: 10px; background: #e2e8f0; border-radius: 999px; overflow: hidden; position: relative;">
+                <div id="loading-overlay-bar" style="width: 5%; height: 100%; background: linear-gradient(90deg, #e9041e, #ff3b53); border-radius: 999px; transition: width 0.4s ease;"></div>
+            </div>
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 8px;">
+                <small style="font-size: 11px; color: #94a3b8;">Traitement IA sécurisé</small>
+                <small id="loading-overlay-percent" style="font-size: 12px; font-weight: 700; color: #e9041e;">5%</small>
+            </div>
+            <p style="font-size: 11.5px; color: #64748b; margin-top: 14px; line-height: 1.4;">
+                Les documents volumineux et vidéos de plusieurs minutes sont analysés et indexés en continu. Vous pouvez patienter en toute sécurité.
+            </p>
+        </div>
     </div>
 
-    <!-- Barre de navigation statique en haut avec Branding SGCI & T-chIA (Section 3 & 4) -->
+    <!-- Barre de navigation statique en haut avec Branding SGCI & MALAM'IA (Section 3 & 4) -->
     <nav class="top-nav" id="main-nav" style="display: none;">
         <div class="nav-left-group">
-            <div class="nav-brand" onclick="navigateTo('dashboard')" title="Aller au Tableau de Bord T-chIA" style="display: flex; align-items: center; gap: 10px; cursor: pointer;">
+            <div class="nav-brand" onclick="navigateTo('dashboard')" title="Aller au Tableau de Bord MALAM'IA" style="display: flex; align-items: center; gap: 10px; cursor: pointer;">
                 <img src="logo.png" alt="Société Générale Côte d'Ivoire" style="height: 32px; object-fit: contain;">
                 <div style="display: flex; flex-direction: column; line-height: 1.1;">
-                    <span class="nav-brand-text" style="font-size: 17px; font-weight: 800; color: #0f172a; letter-spacing: 0.5px;">T-chIA</span>
+                    <span class="nav-brand-text" style="font-size: 17px; font-weight: 800; color: #0f172a; letter-spacing: 0.5px;">MALAM'IA</span>
                     <span style="font-size: 10px; font-weight: 700; color: #e9041e; text-transform: uppercase; letter-spacing: 0.5px;">SGCI Academy</span>
                 </div>
             </div>
@@ -133,6 +156,7 @@
                 <button id="nav-dashboard" onclick="navigateTo('dashboard')" class="nav-btn">Tableau de Bord</button>
                 <button id="nav-consultation" onclick="navigateTo('consultation')" class="nav-btn">Catalogue des Formations</button>
                 <button id="nav-users" onclick="navigateTo('users')" class="nav-btn" style="display: none;">Gestion Utilisateurs</button>
+                <button id="nav-rag-eval" onclick="navigateTo('rag-eval')" class="nav-btn" style="display: none;">Audit & Évaluation RAG</button>
             </div>
         </div>
 
@@ -207,6 +231,14 @@
                             <span class="dropdown-item-subtitle" id="dropdown-assignments-desc">Piloter les règles et affectations</span>
                         </div>
                     </button>
+
+                    <button type="button" class="dropdown-menu-item" id="dropdown-rag-eval-btn" onclick="navigateTo('rag-eval'); toggleUserDropdown(false);" style="display: none;">
+                        <span class="dropdown-item-icon">⚖️</span>
+                        <div class="dropdown-item-content">
+                            <span class="dropdown-item-title">Évaluation & Audit RAG</span>
+                            <span class="dropdown-item-subtitle">RAG Triad & Benchmark IA (Super Admin)</span>
+                        </div>
+                    </button>
                 </div>
 
                 <div class="dropdown-divider"></div>
@@ -223,7 +255,55 @@
             </div>
         </div>
         </div>
+
+        <!-- Bouton Menu Hamburger Mobile/Tablette -->
+        <button type="button" class="mobile-nav-toggle" id="mobile-nav-toggle" onclick="toggleMobileNav()" aria-label="Menu principal">
+            <span class="hamburger-bar"></span>
+            <span class="hamburger-bar"></span>
+            <span class="hamburger-bar"></span>
+        </button>
     </nav>
+
+    <!-- Tiroir de Navigation Mobile -->
+    <div id="mobile-nav-drawer" class="mobile-nav-drawer">
+        <div class="mobile-nav-header">
+            <div style="display: flex; align-items: center; gap: 8px;">
+                <img src="logo.png" alt="SGCI" style="height: 24px;">
+                <span style="font-weight: 800; font-size: 15px; color: #0f172a;">MALAM'IA</span>
+            </div>
+            <button type="button" class="mobile-nav-close" onclick="toggleMobileNav(false)" aria-label="Fermer le menu">&times;</button>
+        </div>
+        <div class="mobile-nav-links">
+            <button onclick="navigateTo('dashboard'); toggleMobileNav(false);" class="mobile-nav-link">
+                <span class="mobile-nav-icon">📊</span> Tableau de Bord
+            </button>
+            <button onclick="navigateTo('consultation'); toggleMobileNav(false);" class="mobile-nav-link">
+                <span class="mobile-nav-icon">📚</span> Catalogue des Formations
+            </button>
+            <button id="mobile-nav-users" onclick="navigateTo('users'); toggleMobileNav(false);" class="mobile-nav-link" style="display: none;">
+                <span class="mobile-nav-icon">👥</span> Gestion Utilisateurs
+            </button>
+            <button id="mobile-nav-rag-eval" onclick="navigateTo('rag-eval'); toggleMobileNav(false);" class="mobile-nav-link" style="display: none;">
+                <span class="mobile-nav-icon">⚖️</span> Audit & Évaluation RAG
+            </button>
+        </div>
+        <div class="mobile-nav-divider"></div>
+        <div class="mobile-theme-section">
+            <span class="mobile-section-label">Thème d'affichage</span>
+            <div class="mobile-theme-buttons">
+                <button type="button" class="theme-btn" onclick="setAppTheme('blanc'); toggleMobileNav(false);">Blanc</button>
+                <button type="button" class="theme-btn" onclick="setAppTheme('gris'); toggleMobileNav(false);">Gris</button>
+                <button type="button" class="theme-btn" onclick="setAppTheme('noir'); toggleMobileNav(false);">Noir</button>
+            </div>
+        </div>
+        <div class="mobile-nav-divider"></div>
+        <div class="mobile-user-section">
+            <button type="button" class="mobile-logout-btn" onclick="performLogout(); toggleMobileNav(false);">
+                <span>🚪</span> Déconnexion
+            </button>
+        </div>
+    </div>
+    <div id="mobile-nav-backdrop" class="mobile-nav-backdrop" onclick="toggleMobileNav(false)"></div>
 
     <!-- Page Dashboard (KPI) -->
     <div id="page-dashboard" class="page">
@@ -232,7 +312,7 @@
             <div class="header-bar" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px; margin-bottom: 22px;">
                 <div>
                     <h1 style="margin: 0; font-size: 24px; font-weight: 800; color: #0f172a;">Pilotage & Tableau de Bord Général</h1>
-                    <p style="margin: 4px 0 0 0; color: #64748b; font-size: 13.5px;">Mesure d'impact, conformité et suivi des apprentissages T-chIA.</p>
+                    <p style="margin: 4px 0 0 0; color: #64748b; font-size: 13.5px;">Mesure d'impact, conformité et suivi des apprentissages MALAM'IA.</p>
                 </div>
                 <div style="display: flex; gap: 10px; flex-wrap: wrap;">
                     <button onclick="exportPilotageCSV()" class="submit-btn" style="width: auto; padding: 10px 18px; margin: 0; background: #000000; font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; gap: 6px;">
@@ -253,7 +333,7 @@
                     <span class="watermark-sep">✦</span>
                     <span class="watermark-logo-txt">DIRECTION INNOVATION DIGITALE</span>
                     <span class="watermark-sep">✦</span>
-                    <span class="watermark-copy">Supervision LMS T-chIA • Tous droits réservés © SGCI</span>
+                    <span class="watermark-copy">Supervision LMS MALAM'IA • Tous droits réservés © SGCI</span>
                 </div>
             </div>
 
@@ -294,9 +374,9 @@
                         <div style="font-size: 11.5px; color: #64748b; margin-top: 6px;">Sous mandat obligatoire</div>
                     </div>
                     <div class="kpi-card" style="background: white; border: 1px solid #e2e8f0; border-radius: 12px; padding: 18px 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.03); border-top: 4px solid #e9041e;">
-                        <h3 style="font-size: 13px; color: #64748b; margin: 0 0 8px 0; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">Formations en retard</h3>
+                        <h3 style="font-size: 13px; color: #64748b; margin: 0 0 8px 0; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;"> Apprenants en retard</h3>
                         <p id="kpi-retard" class="kpi-value" style="font-size: 28px; font-weight: 800; color: #e9041e; margin: 0;">0</p>
-                        <div style="font-size: 11.5px; color: #e9041e; margin-top: 6px; font-weight: 700;">Dépassement de 10 jours ouvrés</div>
+                        <div style="font-size: 11.5px; color: #e9041e; margin-top: 6px; font-weight: 700;">Dépassement du délai de 10 jours ouvrés</div>
                     </div>
                     <div class="kpi-card" style="background: white; border: 1px solid #e2e8f0; border-radius: 12px; padding: 18px 20px; box-shadow: 0 2px 8px rgba(0,0,0,0.03); border-top: 4px solid #000000;">
                         <h3 style="font-size: 13px; color: #64748b; margin: 0 0 8px 0; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px;">Taux de complétion</h3>
@@ -491,7 +571,7 @@
             <div class="header-bar" style="margin-bottom: 25px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 15px;">
                 <div>
                     <h1 style="margin: 0; font-size: 24px; color: #0f172a; font-weight: 800;">Mon Espace de Formation</h1>
-                    <p style="margin: 4px 0 0 0; color: #64748b; font-size: 13.5px;">Bienvenue sur votre parcours de développement des compétences T-chIA.</p>
+                    <p style="margin: 4px 0 0 0; color: #64748b; font-size: 13.5px;">Bienvenue sur votre parcours de développement des compétences MALAM'IA.</p>
                 </div>
                 <button onclick="navigateTo('consultation')" class="submit-btn" style="width: auto; padding: 10px 20px; margin: 0; background: #e9041e; font-size: 13px; font-weight: 700;">
                     Catalogue des Formations →
@@ -573,7 +653,7 @@
     </div>
 
     <!-- Page Consultation (Catalogue) -->
-    <div id="page-consultation" class="page active">
+    <div id="page-consultation" class="page">
         <!-- En-tête Catalogue avec Titre + Bouton d'action Créer une Formation -->
         <div class="catalog-header-bar" style="width: 85%; max-width: 1150px; display: flex; justify-content: space-between; align-items: center; margin-bottom: 22px; flex-wrap: wrap; gap: 15px;">
             <div>
@@ -648,7 +728,20 @@
             </div>
             <div class="form-group">
                 <label for="course-domain">Domaine</label>
-                <input type="text" id="course-domain" placeholder="Ex: Informatique, Ressources Humaines...">
+                <input type="text" id="course-domain" list="default-domains" placeholder="Sélectionnez ou saisissez un domaine...">
+                <datalist id="default-domains">
+                    <option value="Conformité & Réglementation">
+                    <option value="Risques Bancaires">
+                    <option value="Innovation Digitale (DID)">
+                    <option value="Informatique & Cybersécurité">
+                    <option value="Ressources Humaines">
+                    <option value="Management & Leadership">
+                    <option value="Monétique & Moyens de Paiement">
+                    <option value="Relation Client & Commercial">
+                    <option value="Finance, Comptabilité & Trésorerie">
+                    <option value="Audit & Contrôle Interne">
+                    <option value="Agilité & Gestion de Projet">
+                </datalist>
             </div>
             <div class="form-row">
                 <div class="form-group">
@@ -713,7 +806,7 @@
         </form>
     </div>
 
-    <!-- Page Détails de la Formation (T-chIA & Discussion Interactive) -->
+    <!-- Page Détails de la Formation (MALAM'IA & Discussion Interactive) -->
     <div id="page-details" class="page scrollable-page" style="padding: 20px 30px; width: 100%; max-width: 1200px; margin: 0 auto; box-sizing: border-box;">
         <!-- Barre de navigation épurée de la page : Retour au catalogue, Titre, et Action support -->
         <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 30px; flex-wrap: wrap; gap: 16px; background: #ffffff; padding: 14px 22px; border-radius: 12px; box-shadow: 0 2px 10px rgba(0,0,0,0.04); border: 1px solid #e2e8f0; width: 100%; box-sizing: border-box;">
@@ -739,21 +832,21 @@
             </div>
         </div>
 
-        <!-- Conteneur Principal : T-chIA AU CENTRE & DOCUMENT EN MINIATURE (MASQUÉ PAR DÉFAUT) -->
-        <div style="display: flex; gap: 28px; align-items: center; justify-content: center; width: 100%; min-height: 520px; position: relative;">
+        <!-- Conteneur Principal : MALAM'IA AU CENTRE & DOCUMENT EN MINIATURE (MASQUÉ PAR DÉFAUT) -->
+        <div class="details-main-stage" style="display: flex; gap: 28px; align-items: center; justify-content: center; width: 100%; min-height: 520px; position: relative;">
             
-            <!-- CENTRE : T-chIA SEUL (SANS FOND NI SUPPORT) -->
+            <!-- CENTRE : MALAM'IA SEUL (SANS FOND NI SUPPORT) -->
             <div id="hologram-main-container" style="flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px 0;">
                 
-                <!-- Statut T-chIA -->
+                <!-- Statut MALAM'IA -->
                 <div style="display: flex; align-items: center; justify-content: center; margin-bottom: 25px;">
                     <span id="holo-status-pill" class="holo-status-idle">
                         <span class="holo-pulse-dot"></span>
-                        <span id="holo-status-text">T-chIA en veille</span>
+                        <span id="holo-status-text">MALAM'IA en veille</span>
                     </span>
                 </div>
 
-                <!-- Avatar Visuel T-chIA : Anneaux orbitaux + Cœur flottant (sans fond ni socle/support) -->
+                <!-- Avatar Visuel MALAM'IA : Anneaux orbitaux + Cœur flottant (sans fond ni socle/support) -->
                 <div class="hologram-viewport" id="hologram-viewport">
                     <div class="holo-ring holo-ring-outer"></div>
                     <div class="holo-ring holo-ring-middle"></div>
@@ -773,7 +866,7 @@
                     </div>
                 </div>
 
-                <!-- Bouton principal d'activation vocale de T-chIA & Sélecteur de vitesse -->
+                <!-- Bouton principal d'activation vocale de MALAM'IA & Sélecteur de vitesse -->
                 <div style="margin-top: 25px; display: flex; align-items: center; justify-content: center; gap: 14px; flex-wrap: wrap;">
                     <button id="holo-action-btn" onclick="toggleHologramDiscussion()" class="holo-btn-glow">
                          Lancer la formation interactive
@@ -796,7 +889,7 @@
                 <!-- Sous-titre dynamique en temps réel -->
                 <div id="holo-speech-box" style="margin-top: 25px; width: 92%; max-width: 680px; min-height: 48px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 22px; text-align: center; color: #1e293b; font-size: 14.5px; line-height: 1.5; box-shadow: 0 4px 15px rgba(0,0,0,0.04);">
                     <span id="holo-speech-content" style="font-style: italic; color: #e9041e;">
-                        « Cliquez sur "Lancer la formation interactive" pour converser avec votre tuteur T-chIA. »
+                        « Cliquez sur "Lancer la formation interactive" pour converser avec votre tuteur MALAM'IA. »
                     </span>
                 </div>
 
@@ -838,11 +931,11 @@
             <!-- Colonne Principale : Diaporama & Audio Synchronisé -->
             <div class="presentation-main">
                 <div class="presentation-header-toolbar">
-                    <div style="display: flex; align-items: center; gap: 12px; min-width: 0;">
+                    <div class="presentation-header-left" style="display: flex; align-items: center; gap: 12px; min-width: 0;">
                         <button onclick="navigateTo('consultation')" class="back-btn" style="margin-bottom: 0; padding: 6px 12px; font-size: 13px; flex-shrink: 0;">← Catalogue</button>
                         <h2 id="presentation-title" style="margin: 0; font-size: 16px; color: #0f172a; font-weight: 800; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Titre de la formation</h2>
                     </div>
-                    <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap; flex-shrink: 0;">
+                    <div class="presentation-header-controls" style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap; flex-shrink: 0;">
                         <a id="presentation-download-pdf" href="#" download class="action-btn-sm" style="background: #f1f5f9; color: #000000; text-decoration: none; display: inline-flex; align-items: center; gap: 4px; font-weight: 700; padding: 5px 10px; border-radius: 6px; font-size: 12px;" title="Télécharger le support de cours (PDF)">Support PDF</a>
                         <a id="presentation-download-pptx" href="#" download class="action-btn-sm" style="background: #f8fafc; color: #e9041e; text-decoration: none; display: none; align-items: center; gap: 4px; font-weight: 700; padding: 5px 10px; border-radius: 6px; font-size: 12px;" title="Télécharger la présentation PowerPoint (PPTX)">Support PPTX</a>
                         <button id="presentation-prev" class="action-btn-sm" style="padding: 5px 10px; font-weight: 700; font-size: 12px;">◀ Précédent</button>
@@ -901,7 +994,10 @@
                         <h3 style="margin: 0; font-size: 15px; color: #0f172a; font-weight: 800;">Questions sur la formation</h3>
                         <small style="color: #64748b; font-size: 11px;">Posez vos questions par texte ou par micro</small>
                     </div>
-                    <button onclick="clearRagChatHistory()" title="Effacer l'historique" style="background: none; border: none; font-size: 14px; cursor: pointer; color: #94a3b8;">Effacer</button>
+                    <div style="display: flex; align-items: center; gap: 8px;">
+                        <button onclick="clearRagChatHistory()" title="Effacer l'historique" style="background: none; border: none; font-size: 14px; cursor: pointer; color: #94a3b8;">Effacer</button>
+                        <button onclick="document.getElementById('presentation-toggle-chat').click()" class="mobile-chat-close-btn" style="display: none; background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 6px; padding: 4px 8px; font-size: 11px; font-weight: 700; color: #334155; cursor: pointer;">✕ Fermer</button>
+                    </div>
                 </div>
 
                 <div class="chat-history-box" id="presentation-chat-history">
@@ -1082,7 +1178,7 @@
                     </label>
                     <textarea id="eval-oral-text-response" rows="4" placeholder="Votre réponse orale transcrite ou votre argumentation rédigée en contexte SGCI..." style="width: 100%; padding: 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13.5px; font-family: inherit; box-sizing: border-box;"></textarea>
                     <small style="color: #64748b; font-size: 11.5px; margin-top: 4px; display: block;">
-                        L'IA T-chIA analysera vos arguments, la pertinence réglementaire et le vocabulaire corporate.
+                        L'IA MALAM'IA analysera vos arguments, la pertinence réglementaire et le vocabulaire corporate.
                     </small>
                 </div>
             </div>
@@ -1197,7 +1293,7 @@
                         </div>
                     </div>
                     <button onclick="launchReinforcementWithAiTutor()" class="submit-btn" style="width: auto; padding: 11px 22px; font-size: 13.5px; font-weight: 800; background: #e9041e; border: none; border-radius: 8px; color: white; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; box-shadow: 0 4px 12px rgba(2, 132, 199, 0.3);">
-                        Travailler ces notions avec T-chIA
+                        Travailler ces notions avec MALAM'IA
                     </button>
                 </div>
                 <div id="eval-reinforcement-summary" style="background: #ffffff; border: 1px solid #dbeafe; border-radius: 10px; padding: 18px; color: #334155; font-size: 13.5px; line-height: 1.6;">
@@ -1707,6 +1803,261 @@
         </div>
     </div>
 
+    <!-- ======================================================================= -->
+    <!-- ======================================================================= -->
+    <!-- PAGE EVALUATION & BENCHMARK RAG (CHROMA DB + GEMINI) - SUPER ADMIN ONLY -->
+    <!-- ======================================================================= -->
+    <div id="page-rag-eval" class="page scrollable-page">
+        
+        <!-- En-tête de la page -->
+        <div class="header-bar" style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 15px; margin-bottom: 22px;">
+            <div>
+                <div style="display: flex; align-items: center; gap: 10px; margin-bottom: 4px;">
+                    <h1 style="margin: 0; font-size: 24px; font-weight: 800; color: #0f172a; letter-spacing: -0.3px;">Audit & Évaluation du Pipeline RAG</h1>
+                    <span class="role-badge role-superadmin" style="font-size: 11px; padding: 3px 10px; background: #000000; color: #ffffff; border-radius: 12px; font-weight: 700;">Super Admin Exclusif</span>
+                </div>
+                <p style="color: #64748b; margin: 0; font-size: 13.5px; max-width: 850px;">
+                    Contrôle de conformité de la <strong>RAG Triad</strong> (Pertinence du Contexte, Fidélité / Non-hallucination, Pertinence de la Réponse) et benchmark de latence (ChromaDB + Google Gemini).
+                </p>
+            </div>
+            <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+                <button type="button" onclick="loadRagEvaluationData(true)" class="nav-btn" style="background: white; border: 1px solid #cbd5e1; padding: 9px 16px; border-radius: 6px; font-size: 13px; font-weight: 600; cursor: pointer; display: inline-flex; align-items: center; gap: 6px;" title="Actualiser le rapport">
+                    <span>🔄</span> Actualiser
+                </button>
+                <button type="button" onclick="exportRagReportJson()" class="submit-btn" style="width: auto; padding: 9px 18px; margin: 0; background: #0f172a; font-size: 13px; font-weight: 700; display: inline-flex; align-items: center; gap: 8px;">
+                    <span>📥</span> Exporter Rapport JSON
+                </button>
+            </div>
+        </div>
+
+        <!-- Section 1 : Panneau de Contrôle & Paramétrage de l'Audit -->
+        <div class="rag-card">
+            <div class="rag-section-header">
+                <h3 class="rag-section-title">
+                    <span>⚙️</span> Configuration de l'Audit & Benchmark
+                </h3>
+                <span id="rag-eval-last-run-badge" style="font-size: 12px; color: #64748b; background: #f1f5f9; padding: 4px 12px; border-radius: 20px; font-weight: 600;">
+                    Dernière analyse : <span id="rag-last-timestamp">Chargement...</span>
+                </span>
+            </div>
+
+            <form id="rag-eval-form" onsubmit="event.preventDefault(); triggerRagEvaluation();" style="display: flex; flex-direction: column; gap: 16px;">
+                <div class="rag-config-grid">
+                    <!-- Sélecteur de formation cible -->
+                    <div class="form-group" style="margin: 0;">
+                        <label for="rag-select-course" style="font-weight: 700; font-size: 13px; margin-bottom: 6px; display: block; color: #334155;">
+                            Formation cible à évaluer <span style="color: #e9041e;">*</span>
+                        </label>
+                        <select id="rag-select-course" style="width: 100%; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13.5px; background: white;" required>
+                            <option value="">-- Sélectionner une formation indexée --</option>
+                        </select>
+                        <small id="rag-course-chunks-hint" style="color: #64748b; font-size: 11.5px; margin-top: 5px; display: block;">
+                            Comptabilisation des chunks dans la collection ChromaDB.
+                        </small>
+                    </div>
+
+                    <!-- Mode d'évaluation (Segmented Pill Buttons) -->
+                    <div class="form-group" style="margin: 0;">
+                        <label style="font-weight: 700; font-size: 13px; margin-bottom: 6px; display: block; color: #334155;">
+                            Mode d'évaluation <span style="color: #e9041e;">*</span>
+                        </label>
+                        <div class="rag-segmented-control" style="margin-top: 4px;">
+                            <button type="button" id="seg-btn-benchmark" class="rag-seg-btn active" onclick="setRagEvalMode('benchmark')">
+                                <span>📊</span> Suite Benchmark Complète
+                            </button>
+                            <button type="button" id="seg-btn-single" class="rag-seg-btn" onclick="setRagEvalMode('single')">
+                                <span>🎯</span> Requête Unitaire Directe
+                            </button>
+                        </div>
+                        <!-- Radios invisibles pour compatibilité absolue -->
+                        <div style="display: none;">
+                            <input type="radio" name="rag-eval-mode" value="benchmark" checked onchange="toggleRagModeFields()">
+                            <input type="radio" name="rag-eval-mode" value="single" onchange="toggleRagModeFields()">
+                        </div>
+                        <small style="color: #64748b; font-size: 11.5px; margin-top: 5px; display: block;">
+                            Batterie de validation automatisée ou requête directe en temps réel.
+                        </small>
+                    </div>
+
+                    <!-- Bouton Lancer l'action aligné -->
+                    <div class="rag-config-btn-wrap">
+                        <button type="submit" id="btn-run-rag-eval" class="submit-btn" style="width: 100%; padding: 11px 22px; margin: 0; background: #e9041e; font-size: 13.5px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap;">
+                            <span id="btn-run-rag-icon">⚡</span>
+                            <span id="btn-run-rag-label">Lancer le Benchmark Complet</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Champ requête directe (affiché uniquement en mode unitaire) -->
+                <div id="rag-custom-query-group" class="form-group" style="display: none; margin: 0; background: #f8fafc; padding: 14px 16px; border-radius: 8px; border: 1px solid #e2e8f0;">
+                    <label for="rag-custom-query" style="font-weight: 700; font-size: 13px; margin-bottom: 6px; display: block; color: #0f172a;">
+                        Question apprenant à tester en direct :
+                    </label>
+                    <input type="text" id="rag-custom-query" placeholder="Ex: Quels sont les 5 niveaux de besoins selon la pyramide de Maslow ?" style="width: 100%; padding: 10px 14px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13.5px; box-sizing: border-box; background: white;">
+                </div>
+            </form>
+
+            <!-- Bannière d'exécution en cours -->
+            <div id="rag-eval-running-state" style="display: none; margin-top: 16px; padding: 14px 18px; background: #fffbeb; border: 1px solid #fde68a; border-radius: 8px; align-items: center; gap: 14px;">
+                <div class="loader" style="width: 24px; height: 24px; border-width: 3px;"></div>
+                <div style="flex: 1;">
+                    <strong style="color: #92400e; font-size: 13.5px; display: block;">Évaluation RAG en cours d'exécution...</strong>
+                    <span style="color: #b45309; font-size: 12px;">Interrogation vectorielle ChromaDB, synthèse Gemini et analyse par le Juge IA. Veuillez patienter.</span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Section 2 : Indicateurs Clés - Architecture RAG Triad -->
+        <div class="rag-kpi-container">
+            <!-- Hero Card : Score RAG Global -->
+            <div class="rag-kpi-hero">
+                <div>
+                    <div class="rag-kpi-card-label">
+                        <span>Score RAG Global</span>
+                        <span style="font-size: 10px; background: #000000; color: white; padding: 2px 6px; border-radius: 4px; font-weight: 700;">Synthèse</span>
+                    </div>
+                    <div id="rag-kpi-global" style="font-size: 44px; font-weight: 900; color: #0f172a; line-height: 1.1; margin: 6px 0;">
+                        --
+                    </div>
+                    <div class="rag-progress-bar-bg">
+                        <div id="rag-kpi-global-bar" class="rag-progress-bar-fill" style="width: 0%;"></div>
+                    </div>
+                    <div id="rag-kpi-global-status" style="font-size: 12.5px; font-weight: 700; color: #16a34a; margin-top: 4px;">
+                        En attente d'évaluation
+                    </div>
+                </div>
+                <div id="rag-hero-course-title" style="font-size: 11.5px; color: #64748b; margin-top: 16px; padding-top: 10px; border-top: 1px solid #f1f5f9; font-weight: 600;">
+                    --
+                </div>
+            </div>
+
+            <!-- Sous-grille : Les 4 Piliers Détaillés -->
+            <div class="rag-kpi-subgrid">
+                <!-- 1. Pertinence Contexte -->
+                <div class="rag-kpi-card">
+                    <div>
+                        <div class="rag-kpi-card-label">
+                            <span>1. Pertinence Contexte</span>
+                            <span style="font-size: 14px;">🎯</span>
+                        </div>
+                        <div id="rag-kpi-context" class="rag-kpi-card-value" style="color: #0284c7;">
+                            --
+                        </div>
+                    </div>
+                    <div class="rag-kpi-card-desc">
+                        Signal-to-noise ratio dans les chunks ChromaDB.
+                    </div>
+                </div>
+
+                <!-- 2. Fidélité / Non-hallucination -->
+                <div class="rag-kpi-card">
+                    <div>
+                        <div class="rag-kpi-card-label">
+                            <span>2. Fidélité (Groundedness)</span>
+                            <span style="font-size: 14px;">🛡️</span>
+                        </div>
+                        <div id="rag-kpi-grounded" class="rag-kpi-card-value" style="color: #16a34a;">
+                            --
+                        </div>
+                    </div>
+                    <div class="rag-kpi-card-desc">
+                        Ancrage strict des faits sans extrapolation.
+                    </div>
+                </div>
+
+                <!-- 3. Pertinence Réponse -->
+                <div class="rag-kpi-card">
+                    <div>
+                        <div class="rag-kpi-card-label">
+                            <span>3. Pertinence Réponse</span>
+                            <span style="font-size: 14px;">💬</span>
+                        </div>
+                        <div id="rag-kpi-answer" class="rag-kpi-card-value" style="color: #9333ea;">
+                            --
+                        </div>
+                    </div>
+                    <div class="rag-kpi-card-desc">
+                        Réponse directe, concise et professionnelle.
+                    </div>
+                </div>
+
+                <!-- 4. Latence Globale & Répartition -->
+                <div class="rag-kpi-card">
+                    <div>
+                        <div class="rag-kpi-card-label">
+                            <span>4. Latence Moyenne</span>
+                            <span style="font-size: 14px;">⚡</span>
+                        </div>
+                        <div id="rag-kpi-latency" class="rag-kpi-card-value" style="color: #ea580c;">
+                            -- ms
+                        </div>
+                    </div>
+                    <div id="rag-kpi-retrieval" class="rag-kpi-card-desc">
+                        ChromaDB: -- ms | Gemini: -- ms
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Section 3 : Diagnostic Qualité & Recommandations SGCI -->
+        <div class="rag-card" style="border-left: 5px solid #e9041e;">
+            <div class="rag-section-header">
+                <h3 class="rag-section-title">
+                    <span>📋</span> Diagnostic Qualité & Préconisations SGCI
+                </h3>
+                <span id="rag-diagnostics-course-label" style="font-size: 12px; font-weight: 700; color: #0f172a; background: #e2e8f0; padding: 4px 12px; border-radius: 6px;">
+                    --
+                </span>
+            </div>
+            <div id="rag-diagnostics-content">
+                <p style="margin: 0; color: #64748b; font-size: 13px;">Lancez une évaluation ou chargez un rapport existant pour visualiser l'analyse diagnostique.</p>
+            </div>
+        </div>
+
+        <!-- Section 4 : Tableau d'Audit Détaillé des Questions / Réponses -->
+        <div class="rag-card">
+            <div class="rag-section-header">
+                <div>
+                    <h3 class="rag-section-title">
+                        <span>🔍</span> Détail des Évaluations Unitaires (<span id="rag-tests-count">0</span> test(s))
+                    </h3>
+                    <p style="color: #64748b; font-size: 12px; margin: 3px 0 0 0;">
+                        Inspection précise des questions apprenant, des réponses générées, des scores unitaires et des latences.
+                    </p>
+                </div>
+                <div style="display: flex; gap: 10px; width: 300px;">
+                    <input type="text" id="rag-table-search" placeholder="🔍 Filtrer questions ou réponses..." oninput="filterRagEvaluationTable()" style="padding: 8px 14px; border: 1px solid #cbd5e1; border-radius: 6px; width: 100%; font-size: 12.5px; box-sizing: border-box; background: white;">
+                </div>
+            </div>
+
+            <div style="overflow-x: auto;">
+                <table class="styled-table" id="rag-eval-table">
+                    <thead>
+                        <tr>
+                            <th style="width: 45px; text-align: center;">#</th>
+                            <th style="width: 28%;">Question Apprenant</th>
+                            <th style="width: 32%;">Réponse Formulée</th>
+                            <th style="text-align: center;">Contexte</th>
+                            <th style="text-align: center;">Fidélité</th>
+                            <th style="text-align: center;">Réponse</th>
+                            <th style="text-align: center;">Score RAG</th>
+                            <th style="text-align: center;">Latence</th>
+                            <th style="text-align: center;">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="rag-eval-tbody">
+                        <tr>
+                            <td colspan="9" style="text-align: center; color: #64748b; padding: 32px;">
+                                Aucun rapport chargé. Cliquez sur « Lancer l'Évaluation » ci-dessus.
+                            </td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+    </div>
+
     <!-- Modal Création / Édition de Règle Dynamique -->
     <div id="rule-modal" class="modal-overlay" style="display: none;">
         <div class="modal-content" style="max-width: 760px; max-height: 92vh; display: flex; flex-direction: column;">
@@ -1995,7 +2346,50 @@
         </div>
     </div>
 
-    <div id="ai-assistant">
+    <!-- Modal d'Inspection des Chunks ChromaDB pour l'audit RAG -->
+    <div id="rag-chunk-modal" class="modal-overlay" style="display: none;">
+        <div class="modal-content" style="max-width: 820px; max-height: 88vh; display: flex; flex-direction: column;">
+            <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #e2e8f0; padding-bottom: 12px; margin-bottom: 16px;">
+                <div style="display: flex; align-items: center; gap: 10px;">
+                    <span style="font-size: 20px;">🔍</span>
+                    <h3 id="rag-chunk-modal-title" style="margin: 0; color: #0f172a; font-size: 17px; font-weight: 700;">Inspection Détaillée du Test RAG</h3>
+                </div>
+                <button type="button" onclick="closeRagChunkModal()" style="background: none; border: none; font-size: 24px; cursor: pointer; color: #64748b;">&times;</button>
+            </div>
+
+            <div style="overflow-y: auto; flex: 1; padding-right: 6px; display: flex; flex-direction: column; gap: 16px;">
+                <div>
+                    <div style="font-size: 12px; font-weight: 700; color: #64748b; text-transform: uppercase; margin-bottom: 4px;">Question Posée :</div>
+                    <div id="rag-chunk-modal-question" style="background: #f8fafc; border: 1px solid #e2e8f0; padding: 10px 14px; border-radius: 8px; font-weight: 600; color: #0f172a; font-size: 14px;"></div>
+                </div>
+
+                <div>
+                    <div style="font-size: 12px; font-weight: 700; color: #64748b; text-transform: uppercase; margin-bottom: 4px;">Réponse Formulée par Gemini :</div>
+                    <div id="rag-chunk-modal-answer" style="background: #f0fdf4; border: 1px solid #bbf7d0; padding: 10px 14px; border-radius: 8px; color: #166534; font-size: 13.5px; line-height: 1.5;"></div>
+                </div>
+
+                <div>
+                    <div style="font-size: 12px; font-weight: 700; color: #64748b; text-transform: uppercase; margin-bottom: 4px;">Commentaire du Juge Qualité IA :</div>
+                    <div id="rag-chunk-modal-judge" style="background: #eff6ff; border: 1px solid #bfdbfe; padding: 10px 14px; border-radius: 8px; color: #1e40af; font-size: 13px; line-height: 1.5;"></div>
+                </div>
+
+                <div>
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                        <span style="font-size: 12px; font-weight: 700; color: #64748b; text-transform: uppercase;">Fragments Vectoriels Extraits de ChromaDB (<span id="rag-chunk-modal-count">0</span> chunk(s)) :</span>
+                    </div>
+                    <div id="rag-chunk-modal-chunks" style="display: flex; flex-direction: column; gap: 10px;">
+                        <!-- Inséré dynamiquement -->
+                    </div>
+                </div>
+            </div>
+
+            <div style="padding-top: 14px; border-top: 1px solid #e2e8f0; display: flex; justify-content: flex-end; margin-top: 14px;">
+                <button type="button" onclick="closeRagChunkModal()" class="nav-btn" style="padding: 8px 22px; font-size: 13px; background: white; border: 1px solid #cbd5e1; border-radius: 6px; cursor: pointer;">Fermer</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="ai-assistant" style="display: none;">
         <button id="mic-btn" class="btn-idle">Analyse du TB admin </button>
     </div>
 

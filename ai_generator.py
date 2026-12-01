@@ -23,7 +23,7 @@ import unicodedata
 def generate_standard_document_name(arg1, arg2, module_idx=1, version_or_ext=1, ext="pdf"):
     """
     Convention de nommage officielle SGCI :
-    Format : SGCI_TCHIA_[TYPE]_[FORMATION]_[MODULE]_[VERSION]_[DATE].[ext]
+    Format : SGCI_MALAM'IA_[TYPE]_[FORMATION]_[MODULE]_[VERSION]_[DATE].[ext]
     Types : SUPPORT, SUPPORT_COURS, PRESENTATION, QCM, EVALUATION, CERTIFICAT, RESSOURCE
     """
     known_types = {'SUPPORT', 'SUPPORT_COURS', 'PRESENTATION', 'QCM', 'EVALUATION', 'CERTIFICAT', 'RESSOURCE'}
@@ -50,7 +50,7 @@ def generate_standard_document_name(arg1, arg2, module_idx=1, version_or_ext=1, 
     mod_str = f"M{int(module_idx)}"
     v_str = f"V{int(version)}"
     d_str = datetime.now().strftime("%Y%m%d")
-    return f"SGCI_TCHIA_{clean_type}_{clean_title}_{mod_str}_{v_str}_{d_str}.{clean_ext}"
+    return f"SGCI_MALAM'IA_{clean_type}_{clean_title}_{mod_str}_{v_str}_{d_str}.{clean_ext}"
 
 def get_archived_course_path(course_id, subfolder="SUPPORTS"):
     """Crée et retourne l'arborescence logique d'archivage FORMATIONS_ARCHIVES/FORMATION_{id}/{subfolder}."""
@@ -81,8 +81,10 @@ def generate_quiz_from_script(script_text, api_key=None, num_questions=10):
         })
     return questions[:15]
 
-# Extensions d'images supportées
+# Extensions multimédias supportées
 IMAGE_EXTENSIONS = {'.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp', '.tiff', '.tif'}
+VIDEO_EXTENSIONS = {'.mp4', '.mkv', '.mov', '.avi', '.webm', '.flv', '.wmv', '.m4v'}
+AUDIO_EXTENSIONS = {'.mp3', '.wav', '.m4a', '.aac', '.ogg', '.flac', '.wma'}
 
 # Palette Corporate SGCI
 C_NAVY = RGBColor(15, 23, 42)          # #0F172A - Titres et textes principaux
@@ -96,6 +98,115 @@ def is_image_file(filepath):
     """Vérifie si le fichier est une image."""
     _, ext = os.path.splitext(filepath)
     return ext.lower() in IMAGE_EXTENSIONS
+
+def is_video_file(filepath):
+    """Vérifie si le fichier est une vidéo."""
+    _, ext = os.path.splitext(filepath)
+    return ext.lower() in VIDEO_EXTENSIONS
+
+def is_audio_file(filepath):
+    """Vérifie si le fichier est un fichier audio."""
+    _, ext = os.path.splitext(filepath)
+    return ext.lower() in AUDIO_EXTENSIONS
+
+def extract_audio_from_video(video_path, output_audio_path):
+    """
+    Extrait la piste audio d'une vidéo en MP3 optimisé mono 16kHz via ffmpeg.
+    Permet de réduire le volume de 90-95% pour un traitement ultra-rapide par Gemini.
+    """
+    cmd = [
+        "ffmpeg", "-y", "-i", video_path,
+        "-vn", "-ar", "16000", "-ac", "1", "-b:a", "64k",
+        output_audio_path
+    ]
+    subprocess.run(cmd, check=True, capture_output=True)
+    return output_audio_path
+
+def extract_document_text_and_chunks(raw_filepath, base_filename, chunk_size=800, overlap=100):
+    """
+    Extrait le texte réel page par page d'un PDF (ou document texte/markdown)
+    et produit des chunks avec métadonnées de page précises pour ChromaDB.
+    """
+    _, ext = os.path.splitext(raw_filepath)
+    ext = ext.lower()
+    chunks = []
+    
+    if ext == '.pdf':
+        try:
+            import pymupdf
+            doc = pymupdf.open(raw_filepath)
+            for page_idx, page in enumerate(doc):
+                text = (page.get_text() or "").strip()
+                if not text:
+                    continue
+                start = 0
+                while start < len(text):
+                    end = min(start + chunk_size, len(text))
+                    chunk_text = text[start:end].strip()
+                    if chunk_text:
+                        chunks.append({
+                            "text": f"[Page {page_idx + 1}] {chunk_text}",
+                            "metadata": {
+                                "source": base_filename,
+                                "page": page_idx + 1,
+                                "type": "pdf_page"
+                            }
+                        })
+                    if end == len(text):
+                        break
+                    start += (chunk_size - overlap)
+            doc.close()
+        except Exception as e_mupdf:
+            print(f"Extraction PyMuPDF avertissement: {e_mupdf}, tentative avec pypdf...")
+            try:
+                import pypdf
+                reader = pypdf.PdfReader(raw_filepath)
+                for page_idx, page in enumerate(reader.pages):
+                    text = (page.extract_text() or "").strip()
+                    if not text:
+                        continue
+                    start = 0
+                    while start < len(text):
+                        end = min(start + chunk_size, len(text))
+                        chunk_text = text[start:end].strip()
+                        if chunk_text:
+                            chunks.append({
+                                "text": f"[Page {page_idx + 1}] {chunk_text}",
+                                "metadata": {
+                                    "source": base_filename,
+                                    "page": page_idx + 1,
+                                    "type": "pdf_page"
+                                }
+                            })
+                        if end == len(text):
+                            break
+                        start += (chunk_size - overlap)
+            except Exception as e_pypdf:
+                print(f"Extraction pypdf erreur: {e_pypdf}")
+    elif ext in {'.txt', '.md', '.csv', '.json', '.html'}:
+        try:
+            with open(raw_filepath, 'r', encoding='utf-8', errors='ignore') as f:
+                content = f.read().strip()
+            start = 0
+            while start < len(content):
+                end = min(start + chunk_size, len(content))
+                chunk_text = content[start:end].strip()
+                if chunk_text:
+                    chunks.append({
+                        "text": chunk_text,
+                        "metadata": {
+                            "source": base_filename,
+                            "page": 1,
+                            "type": "text_document"
+                        }
+                    })
+                if end == len(content):
+                    break
+                start += (chunk_size - overlap)
+        except Exception as e_txt:
+            print(f"Erreur lecture fichier texte: {e_txt}")
+            
+    return chunks
 
 class PDFGenerator(FPDF):
     def header(self):
@@ -111,7 +222,7 @@ class PDFGenerator(FPDF):
         self.set_font('helvetica', '', 9)
         self.set_text_color(100, 116, 139)
         self.set_x(15)
-        self.cell(160, 8, "Société Générale Côte d'Ivoire  •  T-chIA  •  Généré par T-chIA", align='L')
+        self.cell(160, 8, "Société Générale Côte d'Ivoire  •  MALAM'IA  •  Généré par MALAM'IA", align='L')
         self.set_font('helvetica', 'B', 9)
         self.set_text_color(15, 23, 42)
         self.cell(107, 8, f"{self.page_no()}", align='R')
@@ -302,7 +413,7 @@ def build_executive_presentation(course_data, title, domain, output_pptx, logo_p
         tf_f = tx_foot.text_frame
         tf_f.margin_left = tf_f.margin_right = tf_f.margin_top = tf_f.margin_bottom = 0
         p_f = tf_f.paragraphs[0]
-        p_f.text = f"Société Générale Côte d'Ivoire  •  T-chIA  •  {title}"
+        p_f.text = f"Société Générale Côte d'Ivoire  •  MALAM'IA  •  {title}"
         p_f.font.name = "Arial"
         p_f.font.size = Pt(10)
         p_f.font.color.rgb = C_SLATE
@@ -482,9 +593,12 @@ def generate_course_from_file(raw_filepath, base_filename, title, domain, output
         
     client = genai.Client(api_key=GEMINI_API_KEY)
     
-    # Détecter si l'input est une image
+    # Détecter si l'input est une image ou une vidéo
     input_is_image = is_image_file(raw_filepath)
+    input_is_video = is_video_file(raw_filepath)
     image_in_course_path = None
+    file_to_upload = raw_filepath
+    temp_extracted_audio = None
     
     if input_is_image:
         # Copier l'image dans le dossier de sortie pour l'inclure dans les supports
@@ -492,16 +606,31 @@ def generate_course_from_file(raw_filepath, base_filename, title, domain, output
         image_in_course_path = os.path.join(output_dir, f"{base_filename}_illustration{img_ext}")
         shutil.copy2(raw_filepath, image_in_course_path)
         print(f"Image d'entrée détectée, copiée vers: {image_in_course_path}")
+    elif input_is_video:
+        try:
+            temp_extracted_audio = os.path.join(output_dir, f"{base_filename}_extracted.mp3")
+            if progress_callback: progress_callback("Extraction optimisée de la piste audio de la vidéo...", 15)
+            extract_audio_from_video(raw_filepath, temp_extracted_audio)
+            file_to_upload = temp_extracted_audio
+            print(f"Vidéo convertie en audio compact pour Gemini: {temp_extracted_audio}")
+        except Exception as e_v:
+            print(f"Avertissement extraction audio vidéo: {e_v}, utilisation du fichier direct.")
+            file_to_upload = raw_filepath
+
+    # Extraction préalable des fragments réels du document source pour le Vrai RAG documentaire
+    real_doc_chunks = extract_document_text_and_chunks(raw_filepath, base_filename)
+    if real_doc_chunks:
+        print(f"{len(real_doc_chunks)} fragments de texte réels extraits du document source.")
     
     # 1. Upload du fichier vers Gemini
-    if progress_callback: progress_callback("Upload du document vers l'IA...", 20)
-    print(f"Upload du fichier vers Gemini: {raw_filepath}")
-    uploaded_file = client.files.upload(file=raw_filepath)
+    if progress_callback: progress_callback("Upload du document ou média vers l'IA...", 20)
+    print(f"Upload du fichier vers Gemini: {file_to_upload}")
+    uploaded_file = client.files.upload(file=file_to_upload)
     if progress_callback: progress_callback("Attente du traitement du fichier par l'IA...", 25)
     
-    # Polling avec timeout de 120 secondes
+    # Polling avec timeout étendu à 600 secondes (10 minutes) pour les médias volumineux
     poll_start = time.time()
-    POLL_TIMEOUT = 120
+    POLL_TIMEOUT = 600
     while uploaded_file.state == "PROCESSING":
         if time.time() - poll_start > POLL_TIMEOUT:
             raise Exception(f"Le traitement du fichier par Gemini a dépassé {POLL_TIMEOUT}s. Réessayez.")
@@ -565,7 +694,7 @@ def generate_course_from_file(raw_filepath, base_filename, title, domain, output
     """
     
     prompt_combined = f"""
-    Tu es un Directeur Pédagogique et Concepteur de Formations pour cadres et professionnels au sein de la Société Générale Côte d'Ivoire (SGCI / T-chIA).
+    Tu es un Directeur Pédagogique et Concepteur de Formations pour cadres et professionnels au sein de la Société Générale Côte d'Ivoire (SGCI / MALAM'IA).
     Analyse ce document source et conçois un support de formation d'excellence, digne d'un cabinet de conseil international ou d'une direction générale de banque.
     Thème : "{title}" (Domaine : {domain}).
     {desc_instruction}
@@ -576,7 +705,7 @@ def generate_course_from_file(raw_filepath, base_filename, title, domain, output
     - Évite tout texte générique ou superficiel, les répétitions et les formulations artificielles.
     - Soigne la concision et l'impact des puces (synthétiques, percutantes, professionnelles).
     
-    RÈGLES POUR LA NARRATION VOCALE (T-chIA) :
+    RÈGLES POUR LA NARRATION VOCALE (MALAM'IA) :
     - Élocution naturelle, vivante, captivante et engageante.
     - Interdiction absolue de répéter "Bienvenue" sur plusieurs diapositives ! Le mot "Bienvenue" doit figurer STRICTEMENT et UNIQUEMENT au tout début de la `narration_titre`.
     - La `narration_titre` introduit élégamment le sujet et son enjeu stratégique pour SGCI : "Bienvenue. Nous abordons aujourd'hui la formation sur [Titre], un volet fondamental pour..."
@@ -598,7 +727,7 @@ def generate_course_from_file(raw_filepath, base_filename, title, domain, output
             }}
         ],
         "slide_image": 0,
-        "knowledge_base": "Synthèse exhaustive, structurée et détaillée de toutes les compétences, concepts réglementaires et cas pratiques pour alimenter le moteur de questions-réponses interactif T-chIA.",
+        "knowledge_base": "Synthèse exhaustive, structurée et détaillée de toutes les compétences, concepts réglementaires et cas pratiques pour alimenter le moteur de questions-réponses interactif MALAM'IA.",
         "quiz": [
             {{
                 "question": "Énoncé précis et contextualisé testant une notion clé du module ?",
@@ -609,9 +738,11 @@ def generate_course_from_file(raw_filepath, base_filename, title, domain, output
             }}
         ]
     }}
-    Assure-toi de concevoir entre 4 et 6 diapositives de contenu approfondies (terminant par une conclusion/synthèse).
-    Le quiz doit contenir 4 à 5 questions pertinentes (maximum 15 questions si enrichi).
-    Ne produis que du JSON pur.
+    EXIGENCES DE VOLUME ET DE STRUCTURE PÉDAGOGIQUE :
+    - Conçois entre 6 et 10 diapositives de contenu approfondies (jusqu'à 12 diapositives si le document source est particulièrement dense ou s'il s'agit d'un média long), terminant par une synthèse opérationnelle.
+    - Évite de survoler les sujets : chaque diapositive doit apporter une réelle valeur métier, méthodologique ou prudentielle.
+    - Le quiz doit contenir 4 à 5 questions pertinentes (maximum 15 questions si enrichi).
+    - Ne produis que du JSON pur.
     """
     
     response_combined = generate_with_fallback([
@@ -638,34 +769,54 @@ def generate_course_from_file(raw_filepath, base_filename, title, domain, output
         else:
             raise Exception(f"L'IA n'a pas retourné de JSON valide. Réessayez.")
     
-    # 3. Indexer la base de connaissances RAG (extraite du même appel)
-    print("Indexation de la base de connaissances RAG...")
-    if progress_callback: progress_callback("Indexation des connaissances (RAG)...", 60)
+    # 3. Indexer la base de connaissances RAG dans ChromaDB (Fragments réels sources + Synthèse IA)
+    print("Indexation de la base de connaissances RAG dans ChromaDB...")
+    if progress_callback: progress_callback("Indexation des connaissances documentaires (RAG)...", 60)
     
+    collection = get_chroma_collection()
+    
+    # A) Indexation des fragments réels du document source (Véritable RAG documentaire)
+    if real_doc_chunks:
+        try:
+            c_texts = [c["text"] for c in real_doc_chunks]
+            c_metas = [c["metadata"] for c in real_doc_chunks]
+            c_ids = [f"{base_filename}_src_{i}" for i in range(len(real_doc_chunks))]
+            collection.add(
+                documents=c_texts,
+                ids=c_ids,
+                metadatas=c_metas
+            )
+            print(f"Indexation réussie de {len(real_doc_chunks)} fragments réels sources dans ChromaDB.")
+        except Exception as e_chroma_src:
+            print(f"Avertissement indexation chunks sources: {e_chroma_src}")
+    
+    # B) Indexation de la synthèse d'apprentissage formulée par Gemini
     knowledge_text = course_data.pop("knowledge_base", "")
     slide_image_index = course_data.pop("slide_image", -1)
     quiz_data_extracted = course_data.pop("quiz", [])
     
     if knowledge_text:
-        CHUNK_SIZE = 1500
+        CHUNK_SIZE = 1200
         chunks = [knowledge_text[i:i+CHUNK_SIZE] for i in range(0, len(knowledge_text), CHUNK_SIZE)]
-            
-        print(f"Sauvegarde de {len(chunks)} chunks dans ChromaDB...")
-        collection = get_chroma_collection()
-        ids = [f"{base_filename}_{i}" for i in range(len(chunks))]
-        collection.add(
-            documents=chunks,
-            ids=ids,
-            metadatas=[{"source": base_filename} for _ in chunks]
-        )
-    else:
-        print("Avertissement: Pas de base de connaissances extraite.")
+        try:
+            ids = [f"{base_filename}_syn_{i}" for i in range(len(chunks))]
+            collection.add(
+                documents=chunks,
+                ids=ids,
+                metadatas=[{"source": base_filename, "type": "synthetic_knowledge"} for _ in chunks]
+            )
+            print(f"Sauvegarde de {len(chunks)} chunks de synthèse dans ChromaDB.")
+        except Exception as e_chroma_syn:
+            print(f"Avertissement indexation synthèse: {e_chroma_syn}")
         
-    # Cleanup Gemini File
+    # Nettoyage du fichier Gemini et audio extrait éventuel
     try:
         client.files.delete(name=uploaded_file.name)
     except Exception:
         pass
+    if temp_extracted_audio and os.path.exists(temp_extracted_audio):
+        try: os.remove(temp_extracted_audio)
+        except Exception: pass
         
     # 4. Créer la présentation PPTX corporate SGCI haute fidélité
     print("Création du diaporama PowerPoint haute fidélité...")

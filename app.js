@@ -1,3 +1,16 @@
+// Helper universel de résolution d'URL backend pour supporter tous types de déploiement (VS Code Live Server, local, domaine distant, IP réseau, HTTPS)
+function getBackendUrl(path) {
+    if (!path) return '';
+    const cleanPath = path.startsWith('/') ? path : `/${path}`;
+    // Si l'application tourne via VS Code Live Server (port 5500 ou autre) et que Flask est sur 8092
+    if (window.location.port && window.location.port !== '8092' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
+        return `http://${window.location.hostname}:8092${cleanPath}`;
+    }
+    // Déploiement standard (Flask sert le frontend et le backend sur le même domaine/port)
+    return cleanPath;
+}
+window.getBackendUrl = getBackendUrl;
+
 // --- NAVIGATION & ETAT GLOBAL ---
 let courses = [];
 let currentUser = null;
@@ -8,8 +21,23 @@ window.catalogSearchQuery = '';
 window.activeAssignUserId = null;
 window.selectedAssignCourseIds = new Set();
 
-// --- AUTHENTIFICATION ---
-function applyAuthState() {
+// --- AUTHENTIFICATION & NAVIGATION PERSISTANTE ---
+function getSavedPage() {
+    try {
+        const hash = (window.location.hash || '').replace(/^#/, '').trim();
+        if (hash && document.getElementById('page-' + hash)) {
+            return hash;
+        }
+        const sp = sessionStorage.getItem('ia_formation_current_page');
+        if (sp && document.getElementById('page-' + sp)) return sp;
+        const lp = localStorage.getItem('ia_formation_current_page');
+        if (lp && document.getElementById('page-' + lp)) return lp;
+    } catch(e) {}
+    return null;
+}
+window.getSavedPage = getSavedPage;
+
+function applyAuthState(forcePage) {
     if (!currentUser) return;
     document.getElementById('login-screen').style.display = 'none';
     const isDetailsActive = document.getElementById('page-details')?.classList.contains('active');
@@ -75,6 +103,12 @@ function applyAuthState() {
     const navUsers = document.getElementById('nav-users');
     if (navUsers) navUsers.style.display = isAdminOrSuper ? 'inline-block' : 'none';
 
+    // Accès exclusif à l'Évaluation & Benchmark RAG pour le Super Administrateur
+    const navRagEval = document.getElementById('nav-rag-eval');
+    if (navRagEval) navRagEval.style.display = isSuperAdmin ? 'inline-block' : 'none';
+    const dropdownRagEval = document.getElementById('dropdown-rag-eval-btn');
+    if (dropdownRagEval) dropdownRagEval.style.display = isSuperAdmin ? 'flex' : 'none';
+
     // Ancien bouton nav-creation s'il existe encore dans le DOM
     const navCreation = document.getElementById('nav-creation');
     if (navCreation) navCreation.style.display = 'none';
@@ -105,9 +139,73 @@ function applyAuthState() {
     const superAdminOptEdit = document.getElementById('edit-role-option-superadmin');
     if (superAdminOptEdit) superAdminOptEdit.style.display = isSuperAdmin ? 'block' : 'none';
 
-    navigateTo('dashboard');
+    // Restauration intelligente de la page active avant l'actualisation (F5)
+    let targetPage = forcePage || getSavedPage();
+
+    // Contrôles de sécurité stricts par rôle
+    if (targetPage === 'rag-eval' && !isSuperAdmin) {
+        targetPage = 'dashboard';
+    } else if ((targetPage === 'users' || targetPage === 'assignments' || targetPage === 'creation') && !isAdminOrSuper) {
+        targetPage = 'consultation';
+    }
+
+    if (!targetPage) {
+        targetPage = isAdminOrSuper ? 'dashboard' : 'consultation';
+    }
+
+    navigateTo(targetPage);
     loadCourses();
+    if (typeof restoreActiveCourseIfApplicable === 'function') {
+        restoreActiveCourseIfApplicable();
+    }
 }
+
+let _lastRestoredKey = null;
+
+function restoreActiveCourseIfApplicable() {
+    if (!currentUser || !courses || courses.length === 0) return;
+    const targetPage = getSavedPage();
+    if (targetPage !== 'presentation' && targetPage !== 'details' && targetPage !== 'evaluation') {
+        return;
+    }
+
+    let courseId = null;
+    let mode = null;
+    try {
+        courseId = sessionStorage.getItem('ia_formation_course_id') || localStorage.getItem('ia_formation_course_id');
+        mode = sessionStorage.getItem('ia_formation_course_mode') || localStorage.getItem('ia_formation_course_mode');
+    } catch(e) {}
+
+    if (!courseId) {
+        navigateTo('consultation');
+        return;
+    }
+
+    const restoreKey = `${targetPage}_${courseId}`;
+    if (_lastRestoredKey === restoreKey) return;
+    _lastRestoredKey = restoreKey;
+
+    const course = courses.find(c => c.id == courseId);
+    if (!course) {
+        navigateTo('consultation');
+        return;
+    }
+
+    currentCourse = course;
+
+    if (targetPage === 'presentation' || mode === 'presentation') {
+        let slide = 1;
+        try {
+            slide = parseInt(sessionStorage.getItem('ia_formation_presentation_slide') || localStorage.getItem('ia_formation_presentation_slide')) || 1;
+        } catch(e) {}
+        startPresentationMode(course.id, slide);
+    } else if (targetPage === 'details' || mode === 'live') {
+        startLiveTutorMode(course.id);
+    } else if (targetPage === 'evaluation' || mode === 'evaluation') {
+        startEvaluationMode(course.id);
+    }
+}
+window.restoreActiveCourseIfApplicable = restoreActiveCourseIfApplicable;
 
 // --- MENU DEROULANT UTILISATEUR & PROFIL ---
 function toggleUserDropdown(event, forceState) {
@@ -232,7 +330,10 @@ async function performLogin() {
         
         if (data.success) {
             currentUser = data.user;
-            sessionStorage.setItem('ia_formation_user', JSON.stringify(currentUser));
+            try {
+                sessionStorage.setItem('ia_formation_user', JSON.stringify(currentUser));
+                localStorage.setItem('ia_formation_user', JSON.stringify(currentUser));
+            } catch(e) {}
             
             // Vérification obligatoire du Disclosure & Consentement RGPD / AI Act (Section 14)
             try {
@@ -323,7 +424,20 @@ function performLogout() {
     toggleUserDropdown(null, false);
     closeUserProfileModal();
     currentUser = null;
-    sessionStorage.removeItem('ia_formation_user');
+    _lastRestoredKey = null;
+    try {
+        sessionStorage.removeItem('ia_formation_user');
+        localStorage.removeItem('ia_formation_user');
+        sessionStorage.removeItem('ia_formation_current_page');
+        localStorage.removeItem('ia_formation_current_page');
+        sessionStorage.removeItem('ia_formation_course_id');
+        localStorage.removeItem('ia_formation_course_id');
+        sessionStorage.removeItem('ia_formation_course_mode');
+        localStorage.removeItem('ia_formation_course_mode');
+        sessionStorage.removeItem('ia_formation_presentation_slide');
+        localStorage.removeItem('ia_formation_presentation_slide');
+        history.replaceState(null, '', window.location.pathname);
+    } catch (e) {}
     document.getElementById('login-screen').style.display = 'flex';
     document.getElementById('main-nav').style.display = 'none';
     document.getElementById('login-pass').value = '';
@@ -746,7 +860,10 @@ async function saveUserEdit() {
                 currentUser.statut_contrat = statut_contrat;
                 currentUser.date_embauche = date_embauche;
                 currentUser.role = role;
-                sessionStorage.setItem('ia_formation_user', JSON.stringify(currentUser));
+                try {
+                    sessionStorage.setItem('ia_formation_user', JSON.stringify(currentUser));
+                    localStorage.setItem('ia_formation_user', JSON.stringify(currentUser));
+                } catch(e) {}
                 applyAuthState();
             }
             
@@ -1430,8 +1547,36 @@ async function revokeAssignment(id, userName, courseTitle) {
     }
 }
 
+// --- NAVIGATION MOBILE RESPONSIVE ---
+window.toggleMobileNav = function(force) {
+    const drawer = document.getElementById('mobile-nav-drawer');
+    const backdrop = document.getElementById('mobile-nav-backdrop');
+    const toggleBtn = document.getElementById('mobile-nav-toggle');
+    if (!drawer) return;
+    const isOpen = drawer.classList.contains('open');
+    const shouldOpen = (typeof force === 'boolean') ? force : !isOpen;
+    if (shouldOpen) {
+        drawer.classList.add('open');
+        if (backdrop) backdrop.classList.add('open');
+        if (toggleBtn) toggleBtn.classList.add('active');
+        const navUsers = document.getElementById('nav-users');
+        const mUsers = document.getElementById('mobile-nav-users');
+        if (navUsers && mUsers) mUsers.style.display = navUsers.style.display;
+        const navRag = document.getElementById('nav-rag-eval');
+        const mRag = document.getElementById('mobile-nav-rag-eval');
+        if (navRag && mRag) mRag.style.display = navRag.style.display;
+    } else {
+        drawer.classList.remove('open');
+        if (backdrop) backdrop.classList.remove('open');
+        if (toggleBtn) toggleBtn.classList.remove('active');
+    }
+};
+
 // --- NAVIGATION GENERALE ---
 window.navigateTo = function(pageId) {
+    if (typeof toggleMobileNav === 'function') {
+        toggleMobileNav(false);
+    }
     // Fermer le menu déroulant utilisateur s'il est ouvert
     if (typeof toggleUserDropdown === 'function') {
         toggleUserDropdown(null, false);
@@ -1451,6 +1596,23 @@ window.navigateTo = function(pageId) {
     if (currentNavBtn) {
         currentNavBtn.classList.add('active');
     }
+
+    // Persistance de la page active pour la préservation lors de l'actualisation (F5)
+    try {
+        sessionStorage.setItem('ia_formation_current_page', pageId);
+        localStorage.setItem('ia_formation_current_page', pageId);
+        if (window.location.hash !== '#' + pageId) {
+            history.replaceState(null, '', '#' + pageId);
+        }
+    } catch (e) {}
+
+    if (pageId !== 'presentation' && pageId !== 'details' && pageId !== 'evaluation') {
+        _lastRestoredKey = null;
+        try {
+            sessionStorage.removeItem('ia_formation_course_mode');
+            localStorage.removeItem('ia_formation_course_mode');
+        } catch (e) {}
+    }
     
     // Gérer l'affichage de la barre de navigation principale
     // Sur la page de l'hologramme ('details'), la barre globale est masquée pour ne garder que la navigation dédiée épurée
@@ -1459,10 +1621,12 @@ window.navigateTo = function(pageId) {
         mainNav.style.display = (pageId === 'details') ? 'none' : 'flex';
     }
 
-    // Masquer le bouton assistant flottant redondant sur la page de l'hologramme
+    // Gérer l'affichage du bouton assistant flottant (visible UNIQUEMENT pour Admin/SuperAdmin sur Dashboard et Catalogue)
     const aiAssistant = document.getElementById('ai-assistant');
     if (aiAssistant) {
-        aiAssistant.style.display = (pageId === 'details') ? 'none' : 'block';
+        const isAdminOrSuper = currentUser && (currentUser.role === 'admin' || currentUser.role === 'superadmin');
+        const isAllowedPage = (pageId === 'dashboard' || pageId === 'consultation');
+        aiAssistant.style.display = (isAdminOrSuper && isAllowedPage) ? 'block' : 'none';
     }
 
     if (pageId !== 'presentation') {
@@ -1489,6 +1653,15 @@ window.navigateTo = function(pageId) {
     
     if (pageId === 'assignments') {
         loadAssignmentPageData();
+    }
+
+    if (pageId === 'rag-eval') {
+        if (!currentUser || currentUser.role !== 'superadmin') {
+            alert("Accès refusé : Cette page d'évaluation RAG est strictement réservée au Super Administrateur.");
+            navigateTo('dashboard');
+            return;
+        }
+        loadRagEvaluationData();
     }
     
     updateAssistantButtonUI();
@@ -1552,6 +1725,57 @@ function toggleCourseVisibilityFields() {
 }
 window.toggleCourseVisibilityFields = toggleCourseVisibilityFields;
 
+// --- GESTION ASYNCHRONE DE LA CRÉATION DE FORMATION AVEC SUIVI EN DIRECT ---
+async function pollCourseCreationTask(taskId) {
+    const overlayBar = document.getElementById('loading-overlay-bar');
+    const overlayPct = document.getElementById('loading-overlay-percent');
+    const overlayMsg = document.getElementById('loading-overlay-message');
+
+    return new Promise((resolve, reject) => {
+        let attempts = 0;
+        const maxAttempts = 600; // 15 minutes max (15 * 60 / 1.5)
+        
+        const timer = setInterval(async () => {
+            attempts++;
+            if (attempts > maxAttempts) {
+                clearInterval(timer);
+                reject(new Error("Le traitement a dépassé le délai maximal autorisé. Veuillez réessayer."));
+                return;
+            }
+
+            try {
+                const res = await fetch(`/api/course_tasks/${taskId}`);
+                if (!res.ok) {
+                    return; // Retenter au prochain cycle en cas d'erreur transitoire
+                }
+                const data = await res.json();
+                
+                if (data.progress !== undefined) {
+                    const safePct = Math.min(100, Math.max(5, Math.round(data.progress)));
+                    if (overlayBar) overlayBar.style.width = `${safePct}%`;
+                    if (overlayPct) overlayPct.textContent = `${safePct}%`;
+                }
+                if (data.message && overlayMsg) {
+                    overlayMsg.textContent = data.message;
+                }
+
+                if (data.status === 'completed') {
+                    clearInterval(timer);
+                    if (overlayBar) overlayBar.style.width = '100%';
+                    if (overlayPct) overlayPct.textContent = '100%';
+                    if (overlayMsg) overlayMsg.textContent = 'Formation finalisée avec succès !';
+                    setTimeout(() => resolve(data.result), 600);
+                } else if (data.status === 'error') {
+                    clearInterval(timer);
+                    reject(new Error(data.error || "Une erreur est survenue pendant la génération du cours."));
+                }
+            } catch (err) {
+                console.warn("Erreur polling tâche cours:", err);
+            }
+        }, 1500);
+    });
+}
+
 // --- LOGIQUE GESTION DES FORMATIONS & CATALOGUE ---
 
 document.getElementById('course-form')?.addEventListener('submit', async function(e) {
@@ -1588,7 +1812,13 @@ document.getElementById('course-form')?.addEventListener('submit', async functio
         return;
     }
     
-    // Afficher l'écran de chargement
+    // Initialiser et afficher l'écran de chargement avec jauge
+    const overlayBar = document.getElementById('loading-overlay-bar');
+    const overlayPct = document.getElementById('loading-overlay-percent');
+    const overlayMsg = document.getElementById('loading-overlay-message');
+    if (overlayBar) overlayBar.style.width = '5%';
+    if (overlayPct) overlayPct.textContent = '5%';
+    if (overlayMsg) overlayMsg.textContent = 'Initialisation et préparation du fichier...';
     document.getElementById('loading-overlay').style.display = 'flex';
     
     try {
@@ -1624,6 +1854,11 @@ document.getElementById('course-form')?.addEventListener('submit', async functio
             const result = await response.json();
             if (!response.ok) {
                 throw new Error(result.error || "Erreur lors de la création");
+            }
+
+            // Suivi asynchrone si la tâche s'exécute en arrière-plan
+            if (result.async && result.task_id) {
+                await pollCourseCreationTask(result.task_id);
             }
         } else {
             // Modification : si une nouvelle miniature est fournie ou formulaire standard
@@ -1701,6 +1936,9 @@ async function loadCourses() {
         if (response.ok) {
             courses = await response.json();
             renderCatalog();
+            if (typeof restoreActiveCourseIfApplicable === 'function') {
+                restoreActiveCourseIfApplicable();
+            }
         }
     } catch(e) {
         console.error("Erreur de chargement depuis la DB Python:", e);
@@ -2256,7 +2494,7 @@ window.loadAdminStatsV2 = async function() {
                         <td style="font-size: 12px; color: #64748b;">${o.assigned_at ? o.assigned_at.split(' ')[0] : '-'}</td>
                         <td style="font-size: 12px; font-weight: 700; color: #e9041e;">${o.due_date ? o.due_date.split(' ')[0] : '-'}</td>
                         <td style="font-weight: 800; color: #e9041e;">+${o.delay_days || 1} j</td>
-                        <td style="text-align: center;"><button onclick="openCourseDetails(${o.course_id})" class="action-btn-sm" style="background: #e9041e; color: white; padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 700; border: none; cursor: pointer;">Voir cours</button></td>
+                        <td style="text-align: center;"><button onclick="viewCourse(${o.course_id})" class="action-btn-sm" style="background: #e9041e; color: white; padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 700; border: none; cursor: pointer;">Voir formation</button></td>
                     </tr>
                 `).join('');
             }
@@ -2523,6 +2761,7 @@ window.viewCourse = function(id) {
 
     if (modal) modal.style.display = 'flex';
 };
+window.openCourseDetails = window.viewCourse;
 
 window.closeConsultationModeModal = function() {
     const modal = document.getElementById('consultation-mode-modal');
@@ -2534,7 +2773,7 @@ window.restartSelectedCourseMode = async function(mode) {
     const courseId = selectedCourseForModal.id;
     if (currentUser && currentUser.id) {
         try {
-            await fetch(`http://127.0.0.1:8092/api/courses/${courseId}/reset_progress`, {
+            await fetch(getBackendUrl(`/api/courses/${courseId}/reset_progress`), {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ user_id: currentUser.id })
@@ -2624,7 +2863,7 @@ window.setHologramState = function(state, text) {
             pill.style.background = '#fee2e2';
             pill.style.color = '#e9041e';
         }
-        if (statusText) statusText.innerText = "T-chIA s'exprime...";
+        if (statusText) statusText.innerText = "MALAM'IA s'exprime...";
         if (text && speechContent) {
             speechContent.innerText = `« ${text} »`;
         } else if (speechContent) {
@@ -2655,7 +2894,7 @@ window.setHologramState = function(state, text) {
             }
         }
     } else if (state === 'connecting') {
-        if (statusText) statusText.innerText = "Connexion à T-chIA...";
+        if (statusText) statusText.innerText = "Connexion à MALAM'IA...";
         if (actionBtn) actionBtn.innerText = "Connexion...";
     } else { // idle
         if (pill) {
@@ -2664,7 +2903,7 @@ window.setHologramState = function(state, text) {
             pill.style.background = '#f1f5f9';
             pill.style.color = '#0f172a';
         }
-        if (statusText) statusText.innerText = isConnected ? "T-chIA actif (Prêt)" : "T-chIA en veille";
+        if (statusText) statusText.innerText = isConnected ? "MALAM'IA actif (Prêt)" : "MALAM'IA en veille";
         if (actionBtn) {
             actionBtn.innerText = isConnected ? "Mettre en pause la discussion" : "Lancer la formation interactive";
         }
@@ -2712,6 +2951,12 @@ function startLiveTutorMode(id) {
     if (!course) return;
     
     currentCourse = course;
+    try {
+        sessionStorage.setItem('ia_formation_course_id', id);
+        sessionStorage.setItem('ia_formation_course_mode', 'live');
+        localStorage.setItem('ia_formation_course_id', id);
+        localStorage.setItem('ia_formation_course_mode', 'live');
+    } catch (e) {}
     
     // Griser le bouton d'évaluation si la formation n'est pas encore suivie
     const hasFollowed = Boolean(course.has_completed_training || course.user_evaluation);
@@ -2781,7 +3026,7 @@ function startLiveTutorMode(id) {
     
     // Charger le PDF en arrière-plan pour la miniature
     if (course.pdf_url) {
-        const url = 'http://127.0.0.1:8092' + course.pdf_url;
+        const url = getBackendUrl(course.pdf_url);
         pdfjsLib.getDocument(url).promise.then(doc => {
             pdfDoc = doc;
             const countEl = document.getElementById('page-count');
@@ -2934,7 +3179,7 @@ function saveCurrentCourseProgress(courseId, slideNum, totalSlides, mode = 'pres
 
     if (progressSaveTimeout) clearTimeout(progressSaveTimeout);
     progressSaveTimeout = setTimeout(() => {
-        fetch(`http://127.0.0.1:8092/api/courses/${courseId}/progress`, {
+        fetch(getBackendUrl(`/api/courses/${courseId}/progress`), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -2954,6 +3199,15 @@ function startPresentationMode(id, startFromSlide = 1) {
     if (!course) return;
     
     startFromSlide = Math.max(1, parseInt(startFromSlide) || 1);
+
+    try {
+        sessionStorage.setItem('ia_formation_course_id', id);
+        sessionStorage.setItem('ia_formation_course_mode', 'presentation');
+        sessionStorage.setItem('ia_formation_presentation_slide', startFromSlide);
+        localStorage.setItem('ia_formation_course_id', id);
+        localStorage.setItem('ia_formation_course_mode', 'presentation');
+        localStorage.setItem('ia_formation_presentation_slide', startFromSlide);
+    } catch(e) {}
     
     wasPresPausedForQuestion = false;
     const btnResume = document.getElementById('presentation-resume-btn');
@@ -3025,7 +3279,7 @@ function startPresentationMode(id, startFromSlide = 1) {
     
     // 1. Charger le document PDF
     if (course.pdf_url) {
-        const url = 'http://127.0.0.1:8092' + course.pdf_url;
+        const url = getBackendUrl(course.pdf_url);
         pdfjsLib.getDocument(url).promise.then(doc => {
             presentationPdfDoc = doc;
             presentationTotalPages = doc.numPages;
@@ -3063,7 +3317,7 @@ function startPresentationMode(id, startFromSlide = 1) {
     }
     
     if (presAudio && course.audio_url) {
-        presAudio.src = 'http://127.0.0.1:8092' + course.audio_url;
+        presAudio.src = getBackendUrl(course.audio_url);
         presAudio.preservesPitch = true;
         presAudio.mozPreservesPitch = true;
         presAudio.webkitPreservesPitch = true;
@@ -3072,7 +3326,7 @@ function startPresentationMode(id, startFromSlide = 1) {
         
         // Charger les timestamps pour synchronisation automatique
         if (course.timestamps_url) {
-            fetch('http://127.0.0.1:8092' + course.timestamps_url)
+            fetch(getBackendUrl(course.timestamps_url))
                 .then(r => r.json())
                 .then(data => {
                     presentationTimestamps = data;
@@ -3115,6 +3369,11 @@ let currentPresRenderTask = null;
 
 function renderPresentationPage(num) {
     if (!presentationPdfDoc) return;
+    presentationPageNum = num;
+    try {
+        sessionStorage.setItem('ia_formation_presentation_slide', num);
+        localStorage.setItem('ia_formation_presentation_slide', num);
+    } catch(e) {}
     presentationPdfDoc.getPage(num).then(page => {
         const canvas = document.getElementById('presentation-canvas');
         if (!canvas) return;
@@ -3371,7 +3630,7 @@ function handlePresentationCompleted() {
     // 4. Enregistrer la complétion sur le serveur (uniquement pour les apprenants)
     const isAdminOrSuper = currentUser && (currentUser.role === 'admin' || currentUser.role === 'superadmin');
     if (currentUser && currentUser.id && !isAdminOrSuper) {
-        fetch(`http://127.0.0.1:8092/api/courses/${currentCourse.id}/complete_training`, {
+        fetch(getBackendUrl(`/api/courses/${currentCourse.id}/complete_training`), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ user_id: currentUser.id })
@@ -3404,7 +3663,7 @@ window.startEvaluationFromEndModal = function() {
 window.restartPresentation = function() {
     closePresentationEndModal();
     if (currentCourse && currentUser && currentUser.id) {
-        fetch(`http://127.0.0.1:8092/api/courses/${currentCourse.id}/reset_progress`, {
+        fetch(getBackendUrl(`/api/courses/${currentCourse.id}/reset_progress`), {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ user_id: currentUser.id })
@@ -3753,7 +4012,7 @@ window.editCourse = function(id) {
 window.deleteCourse = async function(id) {
     if (confirm("Êtes-vous sûr de vouloir supprimer cette formation ?")) {
         try {
-            await fetch('http://127.0.0.1:8092/api/courses/' + id, { method: 'DELETE' });
+            await fetch(getBackendUrl(`/api/courses/${id}`), { method: 'DELETE' });
             await loadCourses();
         } catch(e) {
             console.error("Erreur suppression:", e);
@@ -3857,13 +4116,15 @@ function getCurrentPageContext() {
 
 function updateAssistantButtonUI() {
     const aiAssistant = document.getElementById('ai-assistant');
-    const isDetailsActive = document.getElementById('page-details')?.classList.contains('active');
-    if (isDetailsActive) {
-        if (aiAssistant) aiAssistant.style.display = 'none';
-        return;
-    } else if (currentUser && aiAssistant) {
-        aiAssistant.style.display = 'block';
+    const isAdminOrSuper = currentUser && (currentUser.role === 'admin' || currentUser.role === 'superadmin');
+    const isDashboardActive = document.getElementById('page-dashboard')?.classList.contains('active');
+    const isConsultationActive = document.getElementById('page-consultation')?.classList.contains('active');
+    const shouldShow = !!(isAdminOrSuper && (isDashboardActive || isConsultationActive));
+
+    if (aiAssistant) {
+        aiAssistant.style.display = shouldShow ? 'block' : 'none';
     }
+    if (!shouldShow) return;
 
     const btn = document.getElementById('mic-btn');
     if (!btn) return;
@@ -4787,6 +5048,12 @@ window.startEvaluationMode = async function(courseId) {
         return;
     }
     currentCourse = course;
+    try {
+        sessionStorage.setItem('ia_formation_course_id', courseId);
+        sessionStorage.setItem('ia_formation_course_mode', 'evaluation');
+        localStorage.setItem('ia_formation_course_id', courseId);
+        localStorage.setItem('ia_formation_course_mode', 'evaluation');
+    } catch (e) {}
     
     // Mettre en pause tout audio en cours
     if (typeof presentationAudio !== 'undefined' && presentationAudio) {
@@ -4821,7 +5088,7 @@ window.startEvaluationMode = async function(courseId) {
     // Charger les questions et l'éventuelle évaluation passée depuis l'API
     const userId = currentUser ? currentUser.id : '';
     try {
-        const res = await fetch(`http://127.0.0.1:8092/api/courses/${courseId}/quiz?user_id=${userId}`);
+        const res = await fetch(getBackendUrl(`/api/courses/${courseId}/quiz?user_id=${userId}`));
         const data = await res.json();
         if (data.success && data.questions && data.questions.length > 0) {
             currentEvalQuiz = data;
@@ -5201,7 +5468,7 @@ function renderOralEvaluationResults(oralData) {
 
     const bilanEl = document.getElementById('eval-diagnostic-bilan');
     if (bilanEl) {
-        bilanEl.innerText = oralData.feedback || "Synthèse de l'épreuve orale et écrite établie par T-chIA.";
+        bilanEl.innerText = oralData.feedback || "Synthèse de l'épreuve orale et écrite établie par MALAM'IA.";
     }
 
     if (currentUser && typeof loadCourses === 'function') {
@@ -5448,7 +5715,7 @@ window.loadProfileEvaluations = async function(userId) {
     listEl.innerHTML = '<div style="font-size: 12px; color: #64748b; font-style: italic;">Chargement de l\'historique...</div>';
 
     try {
-        const res = await fetch(`http://127.0.0.1:8092/api/users/${userId}/evaluations`);
+        const res = await fetch(getBackendUrl(`/api/users/${userId}/evaluations`));
         const data = await res.json();
         if (data.success && data.evaluations && data.evaluations.length > 0) {
             if (countEl) countEl.innerText = `${data.evaluations.length} test(s)`;
@@ -5577,15 +5844,22 @@ updateDashboard();
 updateAssistantButtonUI();
 
 // Vérifier si un utilisateur est déjà connecté (initialisation avec contrôle de consentement RGPD)
-const savedUser = sessionStorage.getItem('ia_formation_user');
+let savedUser = null;
+try {
+    savedUser = sessionStorage.getItem('ia_formation_user') || localStorage.getItem('ia_formation_user');
+} catch (e) {}
+
 if (savedUser) {
     try {
         currentUser = JSON.parse(savedUser);
+        const loginEl = document.getElementById('login-screen');
+        if (loginEl) loginEl.style.display = 'none';
+
         fetch(`/api/user/consent-status?user_id=${currentUser.id}`)
             .then(r => r.json())
             .then(cData => {
                 if (cData && !cData.accepted) {
-                    document.getElementById('login-screen').style.display = 'none';
+                    if (loginEl) loginEl.style.display = 'none';
                     document.getElementById('disclosure-modal').style.display = 'flex';
                 } else {
                     applyAuthState();
@@ -5596,6 +5870,17 @@ if (savedUser) {
         console.error("Erreur parsing savedUser:", e);
     }
 }
+
+// Écouteur de changement de hash pour les boutons Précédent / Suivant du navigateur
+window.addEventListener('hashchange', () => {
+    if (!currentUser) return;
+    const pageId = (window.location.hash || '').replace(/^#/, '').trim();
+    if (pageId && document.getElementById('page-' + pageId)) {
+        const currentActive = document.querySelector('.page.active');
+        if (currentActive && currentActive.id === 'page-' + pageId) return;
+        navigateTo(pageId);
+    }
+});
 
 // --- GESTION DU THÈME VISUEL (BLANC, GRIS, NOIR) ---
 window.setAppTheme = function(themeName) {
@@ -5619,7 +5904,7 @@ window.setAppTheme = function(themeName) {
     });
 
     try {
-        localStorage.setItem('tchia_theme', theme);
+        localStorage.setItem('malamia_theme', theme);
     } catch (e) {
         console.warn("Erreur sauvegarde thème:", e);
     }
@@ -5628,7 +5913,7 @@ window.setAppTheme = function(themeName) {
 window.initAppTheme = function() {
     let saved = 'blanc';
     try {
-        saved = localStorage.getItem('tchia_theme') || 'blanc';
+        saved = localStorage.getItem('malamia_theme') || 'blanc';
     } catch (e) {
         saved = 'blanc';
     }
@@ -5639,4 +5924,521 @@ window.initAppTheme();
 if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', () => window.initAppTheme());
 }
+
+// ==============================================================================
+// MODULE D'EVALUATION & BENCHMARK RAG (CHROMA DB + GEMINI) - EXCLUSIF SUPER ADMIN
+// ==============================================================================
+
+function escapeRagHtml(str) {
+    if (!str) return '';
+    return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#039;');
+}
+
+window.ragEvaluationData = {
+    courses: [],
+    report: null,
+    isLoading: false
+};
+
+window.setRagEvalMode = function(mode) {
+    const radio = document.querySelector(`input[name="rag-eval-mode"][value="${mode}"]`);
+    if (radio) {
+        radio.checked = true;
+    }
+    const btnBench = document.getElementById('seg-btn-benchmark');
+    const btnSingle = document.getElementById('seg-btn-single');
+    if (btnBench) btnBench.classList.toggle('active', mode === 'benchmark');
+    if (btnSingle) btnSingle.classList.toggle('active', mode === 'single');
+    toggleRagModeFields();
+};
+
+window.toggleRagModeFields = function() {
+    const isSingle = document.querySelector('input[name="rag-eval-mode"][value="single"]')?.checked;
+    const queryGroup = document.getElementById('rag-custom-query-group');
+    const queryInput = document.getElementById('rag-custom-query');
+    const btnLabel = document.getElementById('btn-run-rag-label');
+    const btnBench = document.getElementById('seg-btn-benchmark');
+    const btnSingle = document.getElementById('seg-btn-single');
+
+    if (btnBench) btnBench.classList.toggle('active', !isSingle);
+    if (btnSingle) btnSingle.classList.toggle('active', isSingle);
+    
+    if (queryGroup) {
+        queryGroup.style.display = isSingle ? 'block' : 'none';
+    }
+    if (queryInput) {
+        queryInput.required = isSingle;
+        if (isSingle) queryInput.focus();
+    }
+    if (btnLabel) {
+        btnLabel.innerText = isSingle ? "Tester la Requête en Direct" : "Lancer le Benchmark Complet";
+    }
+};
+
+window.loadRagEvaluationData = async function(forceRefresh = false) {
+    if (!currentUser || currentUser.role !== 'superadmin') return;
+
+    const lastRunBadge = document.getElementById('rag-last-timestamp');
+    if (lastRunBadge && forceRefresh) lastRunBadge.innerText = 'Actualisation...';
+
+    try {
+        const res = await fetch('/api/admin/rag_evaluation', {
+            headers: { 'X-User-Id': currentUser.id }
+        });
+        if (!res.ok) {
+            throw new Error(`Erreur serveur (${res.status})`);
+        }
+        const data = await res.json();
+        if (!data.success) {
+            throw new Error(data.error || 'Erreur lors du chargement des données RAG');
+        }
+
+        window.ragEvaluationData.courses = data.courses || [];
+        window.ragEvaluationData.report = data.latest_report || null;
+
+        // Mise à jour du sélecteur de cours
+        const selectCourse = document.getElementById('rag-select-course');
+        if (selectCourse) {
+            const currentSelected = selectCourse.value;
+            selectCourse.innerHTML = '<option value="">-- Sélectionner une formation indexée --</option>';
+            window.ragEvaluationData.courses.forEach(c => {
+                const opt = document.createElement('option');
+                opt.value = c.base_id || '';
+                const benchTag = c.has_benchmark ? ' [Benchmark disponible]' : '';
+                opt.textContent = `[#${c.id}] ${c.title} (${c.chunks_count} chunks indexés)${benchTag}`;
+                selectCourse.appendChild(opt);
+            });
+
+            // Présélectionner le cours du rapport ou le premier cours disponible
+            if (currentSelected) {
+                selectCourse.value = currentSelected;
+            } else if (data.latest_report && data.latest_report.base_id) {
+                selectCourse.value = data.latest_report.base_id;
+            } else if (selectCourse.options.length > 1) {
+                selectCourse.selectedIndex = 1;
+            }
+        }
+
+        // Rendu du tableau de bord
+        window.renderRagEvaluationDashboard(window.ragEvaluationData.report, window.ragEvaluationData.courses);
+
+    } catch (e) {
+        console.error("Erreur loadRagEvaluationData:", e);
+        const tbody = document.getElementById('rag-eval-tbody');
+        if (tbody) {
+            tbody.innerHTML = `<tr><td colspan="9" style="text-align: center; color: #ef4444; padding: 25px;">Erreur de chargement : ${e.message}</td></tr>`;
+        }
+    }
+};
+
+window.renderRagEvaluationDashboard = function(report, courses) {
+    const timestampEl = document.getElementById('rag-last-timestamp');
+    const kpiGlobal = document.getElementById('rag-kpi-global');
+    const kpiStatus = document.getElementById('rag-kpi-global-status');
+    const kpiContext = document.getElementById('rag-kpi-context');
+    const kpiGrounded = document.getElementById('rag-kpi-grounded');
+    const kpiAnswer = document.getElementById('rag-kpi-answer');
+    const kpiLatency = document.getElementById('rag-kpi-latency');
+    const kpiRetrieval = document.getElementById('rag-kpi-retrieval');
+    const diagCourse = document.getElementById('rag-diagnostics-course-label');
+    const diagContent = document.getElementById('rag-diagnostics-content');
+    const testsCountEl = document.getElementById('rag-tests-count');
+    const tbody = document.getElementById('rag-eval-tbody');
+
+    if (!report || !report.averages) {
+        if (timestampEl) timestampEl.innerText = "Aucun rapport exécuté";
+        if (kpiGlobal) kpiGlobal.innerText = "--";
+        if (kpiStatus) { kpiStatus.innerText = "Non évalué"; kpiStatus.style.color = "#64748b"; }
+        if (kpiContext) kpiContext.innerText = "--";
+        if (kpiGrounded) kpiGrounded.innerText = "--";
+        if (kpiAnswer) kpiAnswer.innerText = "--";
+        if (kpiLatency) kpiLatency.innerText = "-- ms";
+        if (kpiRetrieval) kpiRetrieval.innerText = "ChromaDB: -- ms";
+        if (diagCourse) diagCourse.innerText = "Non renseigné";
+        if (diagContent) {
+            diagContent.innerHTML = `<p style="margin: 0; color: #64748b;">Aucune donnée d'évaluation disponible. Cliquez sur <strong>« Lancer l'Évaluation du RAG »</strong> ci-dessus pour démarrer.</p>`;
+        }
+        if (testsCountEl) testsCountEl.innerText = "0";
+        if (tbody) {
+            tbody.innerHTML = `<tr><td colspan="9" style="text-align: center; color: #64748b; padding: 30px;">Aucun test RAG enregistré. Cliquez sur « Lancer l'Évaluation » ci-dessus.</td></tr>`;
+        }
+        return;
+    }
+
+    const avgs = report.averages || {};
+    const globalScore = avgs.global_rag_score || 0;
+    const cRel = avgs.context_relevance || 0;
+    const ground = avgs.groundedness || 0;
+    const aRel = avgs.answer_relevance || 0;
+    const totLat = avgs.total_latency_ms || 0;
+    const retLat = avgs.retrieval_latency_ms || 0;
+
+    // Date
+    if (timestampEl) timestampEl.innerText = report.timestamp || 'Récent';
+
+    // KPI Global & Hero Card
+    if (kpiGlobal) {
+        kpiGlobal.innerText = `${globalScore.toFixed(1)}%`;
+        if (globalScore >= 80) {
+            kpiGlobal.style.color = '#16a34a';
+            if (kpiStatus) { kpiStatus.innerText = 'Excellente conformité (Qualité Production)'; kpiStatus.style.color = '#16a34a'; }
+        } else if (globalScore >= 65) {
+            kpiGlobal.style.color = '#d97706';
+            if (kpiStatus) { kpiStatus.innerText = 'Qualité satisfaisante (Ajustements recommandés)'; kpiStatus.style.color = '#d97706'; }
+        } else {
+            kpiGlobal.style.color = '#dc2626';
+            if (kpiStatus) { kpiStatus.innerText = 'Non conforme (Optimisation requise)'; kpiStatus.style.color = '#dc2626'; }
+        }
+    }
+
+    const progressBar = document.getElementById('rag-kpi-global-bar');
+    if (progressBar) {
+        progressBar.style.width = `${Math.min(100, Math.max(0, globalScore))}%`;
+        progressBar.style.backgroundColor = globalScore >= 80 ? '#16a34a' : (globalScore >= 65 ? '#d97706' : '#dc2626');
+    }
+
+    const heroCourseEl = document.getElementById('rag-hero-course-title');
+    if (heroCourseEl) {
+        heroCourseEl.innerText = report.course_title ? `Formation : ${report.course_title}` : (report.base_id ? `ID : ${report.base_id}` : '--');
+    }
+
+    // Autres KPI
+    if (kpiContext) kpiContext.innerText = `${cRel.toFixed(1)}/100`;
+    if (kpiGrounded) kpiGrounded.innerText = `${ground.toFixed(1)}/100`;
+    if (kpiAnswer) kpiAnswer.innerText = `${aRel.toFixed(1)}/100`;
+    if (kpiLatency) kpiLatency.innerText = `${Math.round(totLat)} ms`;
+    if (kpiRetrieval) kpiRetrieval.innerText = `ChromaDB: ${Math.round(retLat)} ms | Gemini: ${Math.round(Math.max(0, totLat - retLat))} ms`;
+
+    // Diagnostic & Recommandations
+    if (diagCourse) {
+        diagCourse.innerText = report.course_title ? `Formation : ${report.course_title}` : `ID Base : ${report.base_id || 'N/A'}`;
+    }
+
+    if (diagContent) {
+        const diagCards = [];
+        
+        // 1. Contexte
+        if (cRel >= 80) {
+            diagCards.push(`
+                <div class="rag-diag-card" style="border-left: 3px solid #16a34a;">
+                    <div class="rag-diag-card-header">
+                        <div class="rag-diag-card-title"><span style="color:#16a34a;">✔</span> Recherche Vectorielle (ChromaDB)</div>
+                        <span style="font-size:11px; font-weight:700; color:#16a34a; background:#dcfce7; padding:2px 8px; border-radius:12px;">Conforme (${cRel}/100)</span>
+                    </div>
+                    <div class="rag-diag-card-desc">Excellente pertinence des chunks récupérés. Les fragments indexés ciblent précisément les concepts attendus.</div>
+                </div>
+            `);
+        } else {
+            diagCards.push(`
+                <div class="rag-diag-card" style="border-left: 3px solid #d97706;">
+                    <div class="rag-diag-card-header">
+                        <div class="rag-diag-card-title"><span style="color:#d97706;">⚠</span> Recherche Vectorielle (ChromaDB)</div>
+                        <span style="font-size:11px; font-weight:700; color:#d97706; background:#fef3c7; padding:2px 8px; border-radius:12px;">Bruit (${cRel}/100)</span>
+                    </div>
+                    <div class="rag-diag-card-desc">Certains fragments contiennent du bruit. Suggestion : affiner le découpage ou porter top_k à 4 chunks.</div>
+                </div>
+            `);
+        }
+
+        // 2. Fidélité
+        if (ground >= 85) {
+            diagCards.push(`
+                <div class="rag-diag-card" style="border-left: 3px solid #16a34a;">
+                    <div class="rag-diag-card-header">
+                        <div class="rag-diag-card-title"><span style="color:#16a34a;">🛡️</span> Fidélité / Non-hallucination</div>
+                        <span style="font-size:11px; font-weight:700; color:#16a34a; background:#dcfce7; padding:2px 8px; border-radius:12px;">Ancré (${ground}/100)</span>
+                    </div>
+                    <div class="rag-diag-card-desc">Très haute fiabilité factuelle. Aucune hallucination ni extrapolation constatée par l'auditeur IA.</div>
+                </div>
+            `);
+        } else {
+            diagCards.push(`
+                <div class="rag-diag-card" style="border-left: 3px solid #dc2626;">
+                    <div class="rag-diag-card-header">
+                        <div class="rag-diag-card-title"><span style="color:#dc2626;">⚠</span> Fidélité / Non-hallucination</div>
+                        <span style="font-size:11px; font-weight:700; color:#dc2626; background:#fee2e2; padding:2px 8px; border-radius:12px;">Risque (${ground}/100)</span>
+                    </div>
+                    <div class="rag-diag-card-desc">Risque d'extrapolation détecté. Suggestion : renforcer la consigne d'ancrage strict dans le prompt système.</div>
+                </div>
+            `);
+        }
+
+        // 3. Pertinence réponse
+        if (aRel >= 85) {
+            diagCards.push(`
+                <div class="rag-diag-card" style="border-left: 3px solid #16a34a;">
+                    <div class="rag-diag-card-header">
+                        <div class="rag-diag-card-title"><span style="color:#16a34a;">💬</span> Pertinence de la Réponse</div>
+                        <span style="font-size:11px; font-weight:700; color:#16a34a; background:#dcfce7; padding:2px 8px; border-radius:12px;">Précis (${aRel}/100)</span>
+                    </div>
+                    <div class="rag-diag-card-desc">Réponses directes, concises et strictement professionnelles, conformes aux exigences pédagogiques SGCI.</div>
+                </div>
+            `);
+        } else {
+            diagCards.push(`
+                <div class="rag-diag-card" style="border-left: 3px solid #d97706;">
+                    <div class="rag-diag-card-header">
+                        <div class="rag-diag-card-title"><span style="color:#d97706;">⚠</span> Pertinence de la Réponse</div>
+                        <span style="font-size:11px; font-weight:700; color:#d97706; background:#fef3c7; padding:2px 8px; border-radius:12px;">Perfectible (${aRel}/100)</span>
+                    </div>
+                    <div class="rag-diag-card-desc">Les formulations pourraient être plus directes. Recommandation : réduire les périphrases introductives.</div>
+                </div>
+            `);
+        }
+
+        // 4. Latence
+        if (totLat < 2500) {
+            diagCards.push(`
+                <div class="rag-diag-card" style="border-left: 3px solid #16a34a;">
+                    <div class="rag-diag-card-header">
+                        <div class="rag-diag-card-title"><span style="color:#16a34a;">⚡</span> Performance & Vitesse</div>
+                        <span style="font-size:11px; font-weight:700; color:#16a34a; background:#dcfce7; padding:2px 8px; border-radius:12px;">Rapide (${Math.round(totLat)}ms)</span>
+                    </div>
+                    <div class="rag-diag-card-desc">Temps de réponse optimal pour la production temps réel (dont ChromaDB : ${Math.round(retLat)} ms).</div>
+                </div>
+            `);
+        } else {
+            diagCards.push(`
+                <div class="rag-diag-card" style="border-left: 3px solid #2563eb;">
+                    <div class="rag-diag-card-header">
+                        <div class="rag-diag-card-title"><span style="color:#2563eb;">ℹ</span> Performance & Vitesse</div>
+                        <span style="font-size:11px; font-weight:700; color:#2563eb; background:#dbeafe; padding:2px 8px; border-radius:12px;">Standard (${Math.round(totLat)}ms)</span>
+                    </div>
+                    <div class="rag-diag-card-desc">Temps de réponse convenable pour l'usage interactif (dont ChromaDB : ${Math.round(retLat)} ms).</div>
+                </div>
+            `);
+        }
+
+        diagContent.innerHTML = `<div class="rag-diag-grid">${diagCards.join('')}</div>`;
+    }
+
+    // Tableau des tests
+    const tests = report.tests || [];
+    if (testsCountEl) testsCountEl.innerText = tests.length.toString();
+
+    if (tbody) {
+        if (tests.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="9" style="text-align: center; color: #64748b; padding: 25px;">Aucun test unitaire présent dans ce rapport.</td></tr>`;
+            return;
+        }
+
+        tbody.innerHTML = tests.map(t => {
+            const ragScore = t.rag_score || 0;
+            let scoreColor = '#16a34a';
+            let scoreBg = '#dcfce7';
+            if (ragScore < 65) {
+                scoreColor = '#dc2626';
+                scoreBg = '#fee2e2';
+            } else if (ragScore < 80) {
+                scoreColor = '#d97706';
+                scoreBg = '#fef3c7';
+            }
+
+            return `
+                <tr style="border-bottom: 1px solid #f1f5f9;">
+                    <td style="text-align: center; font-weight: 700; color: #64748b;">#${t.test_id}</td>
+                    <td style="vertical-align: top; font-weight: 600; color: #0f172a; padding: 12px 14px;">
+                        ${escapeRagHtml(t.question || '')}
+                        <div style="font-size: 11px; color: #64748b; margin-top: 4px; font-weight: normal;">
+                            🔍 ${t.chunks_count || (t.chunks ? t.chunks.length : 0)} fragment(s) extrait(s)
+                        </div>
+                    </td>
+                    <td style="vertical-align: top; color: #334155; font-size: 13px; line-height: 1.4; padding: 12px 14px;">
+                        <div style="background: #f8fafc; border-left: 3px solid #cbd5e1; padding: 8px 10px; border-radius: 4px;">
+                            ${escapeRagHtml(t.answer || '')}
+                        </div>
+                        <div style="font-size: 11px; color: #1e40af; margin-top: 4px;">
+                            💬 <em>Juge : ${escapeRagHtml(t.judge_comment || '')}</em>
+                        </div>
+                    </td>
+                    <td style="text-align: center; font-weight: 700; color: #0284c7;">
+                        ${t.context_relevance}/100
+                    </td>
+                    <td style="text-align: center; font-weight: 700; color: #16a34a;">
+                        ${t.groundedness}/100
+                    </td>
+                    <td style="text-align: center; font-weight: 700; color: #9333ea;">
+                        ${t.answer_relevance}/100
+                    </td>
+                    <td style="text-align: center;">
+                        <span style="display: inline-block; padding: 4px 10px; border-radius: 14px; font-weight: 800; font-size: 12px; background: ${scoreBg}; color: ${scoreColor};">
+                            ${t.rag_score}%
+                        </span>
+                    </td>
+                    <td style="text-align: center; font-size: 12px; color: #64748b;">
+                        <strong style="color: #0f172a;">${Math.round(t.total_latency_ms || 0)} ms</strong>
+                        <div style="font-size: 10px; color: #94a3b8;">(${Math.round(t.retrieval_ms || 0)}ms + ${Math.round(t.generation_ms || 0)}ms)</div>
+                    </td>
+                    <td style="text-align: center;">
+                        <button type="button" onclick="showRagChunkModal(${t.test_id})" class="nav-btn" style="padding: 5px 10px; font-size: 11.5px; background: #0f172a; color: white; border: none; border-radius: 6px; cursor: pointer;" title="Inspecter les chunks exacts et le raisonnement">
+                            Inspecter Chunks
+                        </button>
+                    </td>
+                </tr>
+            `;
+        }).join('');
+    }
+};
+
+window.triggerRagEvaluation = async function() {
+    if (!currentUser || currentUser.role !== 'superadmin') {
+        alert("Accès réservé exclusivement au Super Administrateur.");
+        return;
+    }
+
+    const selectCourse = document.getElementById('rag-select-course');
+    const courseBaseId = selectCourse ? selectCourse.value : '';
+    if (!courseBaseId) {
+        alert("Veuillez sélectionner une formation cible indexée dans ChromaDB.");
+        return;
+    }
+
+    const isSingle = document.querySelector('input[name="rag-eval-mode"][value="single"]')?.checked;
+    const mode = isSingle ? 'single' : 'benchmark';
+    const queryInput = document.getElementById('rag-custom-query');
+    const customQuery = queryInput ? queryInput.value.trim() : '';
+
+    if (isSingle && !customQuery) {
+        alert("Veuillez saisir la question à tester en mode direct.");
+        if (queryInput) queryInput.focus();
+        return;
+    }
+
+    const btnSubmit = document.getElementById('btn-run-rag-eval');
+    const btnIcon = document.getElementById('btn-run-rag-icon');
+    const btnLabel = document.getElementById('btn-run-rag-label');
+    const runningState = document.getElementById('rag-eval-running-state');
+
+    // Verrouillage de l'UI
+    if (btnSubmit) btnSubmit.disabled = true;
+    if (btnIcon) btnIcon.innerText = "⏳";
+    if (btnLabel) btnLabel.innerText = "Analyse RAG en cours...";
+    if (runningState) runningState.style.display = 'flex';
+
+    try {
+        const res = await fetch('/api/admin/rag_evaluation/run', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'X-User-Id': currentUser.id
+            },
+            body: JSON.stringify({
+                user_id: currentUser.id,
+                course_base_id: courseBaseId,
+                mode: mode,
+                query: customQuery,
+                n_results: 3
+            })
+        });
+
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+            throw new Error(data.error || "Erreur lors de l'évaluation du RAG");
+        }
+
+        window.ragEvaluationData.report = data.report;
+        window.renderRagEvaluationDashboard(data.report, window.ragEvaluationData.courses);
+
+        if (typeof showToast === 'function') {
+            showToast("Évaluation RAG terminée avec succès !", "success");
+        } else {
+            alert("Évaluation du pipeline RAG terminée avec succès !");
+        }
+
+    } catch (e) {
+        console.error("Erreur triggerRagEvaluation:", e);
+        alert(`Erreur pendant l'évaluation RAG : ${e.message}`);
+    } finally {
+        if (btnSubmit) btnSubmit.disabled = false;
+        if (btnIcon) btnIcon.innerText = "⚡";
+        if (btnLabel) btnLabel.innerText = isSingle ? "Tester la Requête en Direct" : "Lancer le Benchmark Complet";
+        if (runningState) runningState.style.display = 'none';
+    }
+};
+
+window.showRagChunkModal = function(testId) {
+    const report = window.ragEvaluationData.report;
+    if (!report || !report.tests) return;
+
+    const test = report.tests.find(t => t.test_id === testId);
+    if (!test) return;
+
+    const modal = document.getElementById('rag-chunk-modal');
+    const modalTitle = document.getElementById('rag-chunk-modal-title');
+    const qEl = document.getElementById('rag-chunk-modal-question');
+    const aEl = document.getElementById('rag-chunk-modal-answer');
+    const jEl = document.getElementById('rag-chunk-modal-judge');
+    const countEl = document.getElementById('rag-chunk-modal-count');
+    const chunksContainer = document.getElementById('rag-chunk-modal-chunks');
+
+    if (modalTitle) modalTitle.innerText = `Inspection du Test #${test.test_id} (Score RAG : ${test.rag_score}%)`;
+    if (qEl) qEl.innerText = test.question || '';
+    if (aEl) aEl.innerText = test.answer || '';
+    if (jEl) jEl.innerText = test.judge_comment || 'Aucun commentaire du juge.';
+
+    const chunks = test.chunks || [];
+    if (countEl) countEl.innerText = chunks.length.toString();
+
+    if (chunksContainer) {
+        if (chunks.length === 0) {
+            chunksContainer.innerHTML = `<div style="color: #64748b; font-style: italic; font-size: 13px;">Aucun fragment textuel stocké dans les métadonnées de ce rapport (${test.chunks_count || 0} fragment(s) comptabilisé(s)).</div>`;
+        } else {
+            chunksContainer.innerHTML = chunks.map((chk, idx) => `
+                <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px 14px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+                        <strong style="color: #e9041e; font-size: 12px; text-transform: uppercase;">Fragment #${idx + 1} (ChromaDB)</strong>
+                        <span style="font-size: 11px; color: #64748b;">${chk.length} caractères</span>
+                    </div>
+                    <div style="font-family: 'Consolas', monospace; font-size: 12.5px; color: #1e293b; white-space: pre-wrap; line-height: 1.5; max-height: 180px; overflow-y: auto; background: white; padding: 8px 10px; border-radius: 6px; border: 1px solid #e2e8f0;">
+                        ${escapeRagHtml(chk)}
+                    </div>
+                </div>
+            `).join('');
+        }
+    }
+
+    if (modal) modal.style.display = 'flex';
+};
+
+window.closeRagChunkModal = function() {
+    const modal = document.getElementById('rag-chunk-modal');
+    if (modal) modal.style.display = 'none';
+};
+
+window.exportRagReportJson = function() {
+    if (!currentUser || currentUser.role !== 'superadmin') {
+        alert("Accès réservé exclusivement au Super Administrateur.");
+        return;
+    }
+    const report = window.ragEvaluationData.report;
+    if (!report) {
+        alert("Aucun rapport d'évaluation RAG à exporter.");
+        return;
+    }
+    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(report, null, 2));
+    const dlAnchor = document.createElement('a');
+    dlAnchor.setAttribute("href", dataStr);
+    const ts = new Date().toISOString().slice(0, 19).replace(/[:T]/g, "_");
+    dlAnchor.setAttribute("download", `SGCI_RAG_Benchmark_Report_${ts}.json`);
+    document.body.appendChild(dlAnchor);
+    dlAnchor.click();
+    dlAnchor.remove();
+};
+
+window.filterRagEvaluationTable = function() {
+    const searchInput = document.getElementById('rag-table-search');
+    const query = (searchInput ? searchInput.value : '').toLowerCase().trim();
+    const rows = document.querySelectorAll('#rag-eval-tbody tr');
+
+    rows.forEach(row => {
+        const text = row.textContent.toLowerCase();
+        row.style.display = text.includes(query) ? '' : 'none';
+    });
+};
+
 

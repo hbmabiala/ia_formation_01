@@ -372,10 +372,11 @@ body {
 }
 
 .header-bar {
-    width: 80%;
-    max-width: 1000px;
+    width: 100%;
+    max-width: 1200px;
     margin-bottom: 30px;
     text-align: left;
+    box-sizing: border-box;
 }
 .header-bar h1 {
     margin: 0;
@@ -388,8 +389,9 @@ body {
     overflow-y: auto;
 }
 .modern-form {
-    width: 80%;
+    width: 100%;
     max-width: 600px;
+    box-sizing: border-box;
     display: flex;
     flex-direction: column;
     gap: 20px;
@@ -427,11 +429,12 @@ body {
 /* --- STYLES CATALOGUE --- */
 .catalog-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(330px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
     gap: 25px;
-    width: 85%;
-    max-width: 1150px;
+    width: 100%;
+    max-width: 1200px;
     margin: 0 auto;
+    box-sizing: border-box;
 }
 
 .course-card {
@@ -797,8 +800,9 @@ body {
 /* --- PAGE DETAILS --- */
 .details-card {
     background: #fff;
-    width: 80%;
+    width: 100%;
     max-width: 800px;
+    box-sizing: border-box;
     padding: 40px;
     border-radius: 12px;
     box-shadow: 0 4px 15px rgba(0,0,0,0.05);
@@ -1023,10 +1027,11 @@ body {
 /* --- STYLES DASHBOARD (KPI) --- */
 .kpi-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
     gap: 20px;
-    width: 80%;
-    max-width: 1000px;
+    width: 100%;
+    max-width: 1200px;
+    box-sizing: border-box;
     margin-bottom: 30px;
 }
 .kpi-card {
@@ -1052,10 +1057,12 @@ body {
 }
 
 .kpi-details {
-    width: 80%;
-    max-width: 1000px;
+    width: 100%;
+    max-width: 1200px;
+    box-sizing: border-box;
     display: flex;
     gap: 20px;
+    flex-wrap: wrap;
 }
 .kpi-box {
     background: #ffffff;
@@ -1174,6 +1181,7 @@ body {
     font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.5px;
+    white-space: nowrap;
 }
 .role-superadmin {
     background: #000000;
@@ -1193,8 +1201,9 @@ body {
 
 /* --- GESTION DES UTILISATEURS --- */
 .user-management-card {
-    width: 85%;
-    max-width: 1050px;
+    width: 100%;
+    max-width: 1200px;
+    box-sizing: border-box;
     background: #ffffff;
     padding: 30px;
     border-radius: 12px;
@@ -1355,7 +1364,10 @@ body {
 .modal-content {
     background: #ffffff;
     width: 100%;
-    max-width: 650px;
+    max-width: min(650px, 94vw);
+    max-height: 90vh;
+    overflow-y: auto;
+    box-sizing: border-box;
     border-radius: 12px;
     padding: 30px;
     box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
@@ -2071,5 +2083,1218 @@ body.theme-gris .theme-btn.active {
 .theme-swatch-gris, .swatch-gris { background: #94a3b8; }
 .theme-swatch-noir, .swatch-noir { background: #000000; border-color: #ffffff; }
 
+/* ========================================================================== */
+/* STYLES EVALUATION & AUDIT RAG (SUPER ADMIN) - ORGANISATION PREMIUM         */
+/* ========================================================================== */
+
+/* Conteneur et cartes générales */
+#page-rag-eval {
+    animation: fadeInPage 0.25s ease-out;
+    align-items: stretch !important;
+    width: 96% !important;
+    max-width: 1650px !important;
+    margin: 0 auto !important;
+    padding: 24px 24px 60px 24px !important;
+    box-sizing: border-box !important;
+}
+
+#page-rag-eval .header-bar {
+    width: 100% !important;
+    max-width: 100% !important;
+    margin-bottom: 22px !important;
+}
+
+@keyframes fadeInPage {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+
+.rag-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 22px 26px;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+    margin-bottom: 22px;
+    width: 100% !important;
+    box-sizing: border-box !important;
+}
+
+/* En-têtes de section */
+.rag-section-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 18px;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid #f1f5f9;
+}
+
+.rag-section-title {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+    color: #0f172a;
+}
+
+/* Grille de configuration de l'audit */
+.rag-config-grid {
+    display: grid;
+    grid-template-columns: 1.3fr 1.1fr 280px;
+    gap: 20px;
+    align-items: flex-start;
+    width: 100%;
+}
+
+.rag-config-btn-wrap {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    padding-top: 24px;
+}
+
+@media (max-width: 1180px) {
+    .rag-config-grid {
+        grid-template-columns: 1fr 1fr;
+    }
+    .rag-config-btn-wrap {
+        grid-column: 1 / -1;
+        padding-top: 0;
+    }
+}
+
+@media (max-width: 720px) {
+    .rag-config-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Contrôle segmenté (Onglets pilules pour le mode) */
+.rag-segmented-control {
+    display: inline-flex;
+    background: #f1f5f9;
+    border-radius: 24px;
+    padding: 3px;
+    border: 1px solid #e2e8f0;
+    gap: 4px;
+}
+
+.rag-seg-btn {
+    border: none;
+    background: transparent;
+    padding: 7px 16px;
+    border-radius: 20px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #64748b;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.rag-seg-btn:hover {
+    color: #0f172a;
+}
+
+.rag-seg-btn.active {
+    background: #000000;
+    color: #ffffff;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+}
+
+/* Architecture des KPI : Hero Card + 4 Piliers */
+.rag-kpi-container {
+    display: grid;
+    grid-template-columns: 360px 1fr;
+    gap: 20px;
+    margin-bottom: 22px;
+    width: 100% !important;
+    box-sizing: border-box !important;
+}
+
+@media (max-width: 1120px) {
+    .rag-kpi-container {
+        grid-template-columns: 1fr;
+    }
+}
+
+.rag-kpi-hero {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 22px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+    box-sizing: border-box;
+}
+
+.rag-progress-bar-bg {
+    width: 100%;
+    height: 8px;
+    background: #e2e8f0;
+    border-radius: 10px;
+    overflow: hidden;
+    margin: 12px 0;
+}
+
+.rag-progress-bar-fill {
+    height: 100%;
+    background: #16a34a;
+    border-radius: 10px;
+    transition: width 0.4s ease, background-color 0.4s ease;
+}
+
+.rag-kpi-subgrid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+@media (max-width: 1400px) {
+    .rag-kpi-subgrid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+@media (max-width: 640px) {
+    .rag-kpi-subgrid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.rag-kpi-card {
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 18px 20px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+    transition: transform 0.2s ease, box-shadow 0.2s ease;
+    box-sizing: border-box;
+    min-height: 130px;
+}
+
+.rag-kpi-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 6px 16px rgba(15, 23, 42, 0.08);
+}
+
+.rag-kpi-card-label {
+    font-size: 11.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #64748b;
+    margin-bottom: 6px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.rag-kpi-card-value {
+    font-size: 32px;
+    font-weight: 900;
+    line-height: 1.1;
+    margin: 4px 0;
+}
+
+.rag-kpi-card-desc {
+    font-size: 11.5px;
+    color: #64748b;
+    margin-top: 4px;
+}
+
+/* Grille de Diagnostic Qualité */
+.rag-diag-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 16px;
+    margin-top: 6px;
+    width: 100%;
+    box-sizing: border-box;
+}
+
+@media (max-width: 1300px) {
+    .rag-diag-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+@media (max-width: 640px) {
+    .rag-diag-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.rag-diag-card {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 14px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    box-sizing: border-box;
+}
+
+.rag-diag-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.rag-diag-card-title {
+    font-weight: 700;
+    font-size: 13px;
+    color: #0f172a;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.rag-diag-card-desc {
+    font-size: 12.5px;
+    color: #475569;
+    line-height: 1.5;
+}
+
+/* Table des tests */
+#rag-eval-table {
+    border-collapse: separate;
+    border-spacing: 0;
+    width: 100%;
+}
+
+#rag-eval-table th {
+    background: #f8fafc;
+    color: #475569;
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    border-bottom: 2px solid #e2e8f0;
+    padding: 12px 14px;
+    white-space: nowrap;
+}
+
+#rag-eval-table td {
+    font-size: 13px;
+    vertical-align: middle;
+    padding: 12px 14px;
+    border-bottom: 1px solid #f1f5f9;
+}
+
+/* Adaptation Thème Gris (Slate) */
+body.theme-gris #page-rag-eval .rag-card,
+body.theme-gris #page-rag-eval .rag-kpi-hero,
+body.theme-gris #page-rag-eval .rag-kpi-card {
+    background: #f1f5f9;
+    border-color: #cbd5e1;
+}
+
+body.theme-gris .rag-segmented-control {
+    background: #e2e8f0;
+    border-color: #cbd5e1;
+}
+
+body.theme-gris .rag-diag-card {
+    background: #e2e8f0;
+    border-color: #cbd5e1;
+}
+
+body.theme-gris #rag-eval-table th {
+    background: #e2e8f0;
+    color: #334155;
+}
+
+/* Adaptation Thème Noir (Dark) */
+body.theme-noir #page-rag-eval .rag-card,
+body.theme-noir #page-rag-eval .rag-kpi-hero,
+body.theme-noir #page-rag-eval .rag-kpi-card {
+    background: #1e293b;
+    border-color: #334155;
+    color: #f8fafc;
+}
+
+body.theme-noir #page-rag-eval h1,
+body.theme-noir #page-rag-eval h3,
+body.theme-noir .rag-section-title,
+body.theme-noir .rag-diag-card-title,
+body.theme-noir #rag-kpi-global {
+    color: #ffffff;
+}
+
+body.theme-noir .rag-section-header {
+    border-color: #334155;
+}
+
+body.theme-noir .rag-segmented-control {
+    background: #0f172a;
+    border-color: #334155;
+}
+
+body.theme-noir .rag-seg-btn {
+    color: #94a3b8;
+}
+
+body.theme-noir .rag-seg-btn.active {
+    background: #e9041e;
+    color: #ffffff;
+}
+
+body.theme-noir .rag-diag-card {
+    background: #0f172a;
+    border-color: #334155;
+}
+
+body.theme-noir .rag-diag-card-desc {
+    color: #cbd5e1;
+}
+
+body.theme-noir #rag-select-course,
+body.theme-noir #rag-custom-query,
+body.theme-noir #rag-table-search {
+    background: #0f172a;
+    border-color: #475569;
+    color: #ffffff;
+}
+
+body.theme-noir #rag-eval-table th {
+    background: #0f172a;
+    color: #94a3b8;
+    border-color: #334155;
+}
+
+body.theme-noir #rag-eval-table td {
+    border-color: #334155;
+    color: #cbd5e1;
+}
+
+body.theme-noir #rag-chunk-modal .modal-content {
+    background: #1e293b;
+    color: #f8fafc;
+}
 
 
+
+
+
+
+/* ==========================================================================
+   RESPONSIVE DESIGN SYSTEM — ORDINATEUR, TABLETTE, PORTABLE
+   ========================================================================== */
+
+/* 1. Box-sizing global et fluidité des médias */
+*, *::before, *::after {
+    box-sizing: border-box;
+}
+
+img, canvas, svg, video {
+    max-width: 100%;
+    height: auto;
+}
+
+/* 2. Enveloppes de tableaux responsives */
+.table-responsive,
+.table-wrapper {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    border-radius: 10px;
+    border: 1px solid #e2e8f0;
+    background: #ffffff;
+    margin-bottom: 20px;
+}
+
+/* 3. Bouton Menu Hamburger & Tiroir Mobile */
+.mobile-nav-toggle {
+    display: none;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    gap: 5px;
+    width: 42px;
+    height: 42px;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    cursor: pointer;
+    padding: 8px;
+    margin-left: 8px;
+    transition: all 0.2s ease;
+    flex-shrink: 0;
+}
+.mobile-nav-toggle:hover {
+    background: #f1f5f9;
+    border-color: #94a3b8;
+}
+.mobile-nav-toggle .hamburger-bar {
+    display: block;
+    width: 22px;
+    height: 2.5px;
+    background: #0f172a;
+    border-radius: 2px;
+    transition: all 0.25s ease;
+}
+.mobile-nav-toggle.active .hamburger-bar:nth-child(1) {
+    transform: translateY(7.5px) rotate(45deg);
+}
+.mobile-nav-toggle.active .hamburger-bar:nth-child(2) {
+    opacity: 0;
+}
+.mobile-nav-toggle.active .hamburger-bar:nth-child(3) {
+    transform: translateY(-7.5px) rotate(-45deg);
+}
+
+.mobile-nav-drawer {
+    position: fixed;
+    top: 0;
+    right: -340px;
+    width: 320px;
+    max-width: 88vw;
+    height: 100%;
+    background: #ffffff;
+    box-shadow: -8px 0 35px rgba(15, 23, 42, 0.25);
+    z-index: 2000;
+    display: flex;
+    flex-direction: column;
+    padding: 22px 20px;
+    box-sizing: border-box;
+    transition: right 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    overflow-y: auto;
+}
+.mobile-nav-drawer.open {
+    right: 0;
+}
+
+.mobile-nav-backdrop {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(15, 23, 42, 0.5);
+    backdrop-filter: blur(3px);
+    z-index: 1999;
+    display: none;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+}
+.mobile-nav-backdrop.open {
+    display: block;
+    opacity: 1;
+}
+
+.mobile-nav-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding-bottom: 16px;
+    border-bottom: 1px solid #e2e8f0;
+    margin-bottom: 18px;
+}
+.mobile-nav-close {
+    background: none;
+    border: none;
+    font-size: 28px;
+    line-height: 1;
+    color: #64748b;
+    cursor: pointer;
+    padding: 4px 8px;
+    border-radius: 6px;
+    transition: color 0.15s ease;
+}
+.mobile-nav-close:hover {
+    color: #e9041e;
+    background: #f1f5f9;
+}
+
+.mobile-nav-links {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.mobile-nav-link {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 14px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    color: #1e293b;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    text-align: left;
+    width: 100%;
+    transition: all 0.2s ease;
+}
+.mobile-nav-link:hover {
+    background: #f1f5f9;
+    border-color: #cbd5e1;
+    color: #e9041e;
+}
+.mobile-nav-link .mobile-nav-icon {
+    font-size: 17px;
+}
+
+.mobile-nav-divider {
+    height: 1px;
+    background: #e2e8f0;
+    margin: 18px 0;
+}
+
+.mobile-theme-section {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.mobile-section-label {
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #64748b;
+}
+.mobile-theme-buttons {
+    display: flex;
+    gap: 8px;
+}
+.mobile-theme-buttons .theme-btn {
+    flex: 1;
+    padding: 9px 8px;
+    font-size: 12.5px;
+    border-radius: 8px;
+}
+
+.mobile-user-section {
+    margin-top: auto;
+    padding-top: 14px;
+}
+.mobile-logout-btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    padding: 12px;
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #dc2626;
+    border-radius: 8px;
+    font-weight: 700;
+    font-size: 13.5px;
+    cursor: pointer;
+    transition: background 0.2s ease;
+}
+.mobile-logout-btn:hover {
+    background: #fee2e2;
+}
+
+/* Thème Sombre & Gris pour le Menu Mobile */
+body.theme-gris .mobile-nav-drawer {
+    background: #f1f5f9;
+    border-left: 1px solid #cbd5e1;
+}
+body.theme-gris .mobile-nav-link {
+    background: #e2e8f0;
+    border-color: #cbd5e1;
+    color: #1e293b;
+}
+body.theme-gris .mobile-nav-toggle {
+    background: #f1f5f9;
+    border-color: #cbd5e1;
+}
+
+body.theme-noir .mobile-nav-drawer {
+    background: #0f172a;
+    border-left: 1px solid #334155;
+    color: #f8fafc;
+}
+body.theme-noir .mobile-nav-drawer .mobile-nav-header span {
+    color: #ffffff !important;
+}
+body.theme-noir .mobile-nav-link {
+    background: #1e293b;
+    border-color: #334155;
+    color: #f8fafc;
+}
+body.theme-noir .mobile-nav-link:hover {
+    background: #334155;
+    color: #e9041e;
+}
+body.theme-noir .mobile-nav-close {
+    color: #94a3b8;
+}
+body.theme-noir .mobile-nav-divider {
+    background: #334155;
+}
+body.theme-noir .mobile-logout-btn {
+    background: #1e293b;
+    border-color: #ef4444;
+}
+body.theme-noir .mobile-nav-toggle {
+    background: #1e293b;
+    border-color: #334155;
+}
+body.theme-noir .mobile-nav-toggle .hamburger-bar {
+    background: #ffffff;
+}
+
+/* ==========================================================================
+   SYSTÈME RESPONSIVE UNIVERSEL — TOUS APPAREILS (SGCI MALAM'IA)
+   Support complet : Smartphones (360px-480px), Tablettes (600px-1024px),
+   Laptops (1024px-1400px), Grands Écrans & 4K (1400px+)
+   ========================================================================== */
+
+/* 1. RÈGLES UNIVERSELLES & CONTENEURS TACTILES */
+.table-responsive,
+.table-wrapper,
+.user-management-card {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+}
+
+.table-responsive::-webkit-scrollbar,
+.user-management-card::-webkit-scrollbar,
+.catalog-tabs::-webkit-scrollbar {
+    height: 6px;
+}
+.table-responsive::-webkit-scrollbar-thumb,
+.user-management-card::-webkit-scrollbar-thumb,
+.catalog-tabs::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 4px;
+}
+
+/* 2. GRANDS ÉCRANS & POSTES DE BUREAU ÉLARGIS (min-width: 1400px) */
+@media (min-width: 1400px) {
+    .page {
+        max-width: 1440px;
+        margin-left: auto;
+        margin-right: auto;
+    }
+    .kpi-grid {
+        grid-template-columns: repeat(4, 1fr);
+        gap: 20px;
+    }
+    .catalog-grid {
+        grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+        gap: 24px;
+    }
+}
+
+/* 3. TABLETTES & ÉCRANS MOYENS (max-width: 1023px) */
+@media (max-width: 1023px) {
+    .top-nav {
+        padding: 0 16px;
+        height: 56px;
+    }
+    .top-nav .nav-left-group {
+        gap: 14px;
+    }
+    .top-nav .nav-links {
+        display: none !important;
+    }
+    .top-nav .theme-switcher-group {
+        display: none !important;
+    }
+    .mobile-nav-toggle {
+        display: flex !important;
+    }
+
+    .page {
+        padding: 20px 16px;
+    }
+
+    .kpi-grid {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 16px;
+    }
+
+    .catalog-grid {
+        grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+        gap: 18px;
+    }
+
+    /* Présentation & Tuteur en mode Tablette */
+    .presentation-chat-side {
+        width: 320px;
+        padding: 12px;
+    }
+
+    .details-main-stage {
+        flex-direction: column !important;
+        gap: 24px !important;
+        align-items: center !important;
+    }
+    .course-document-drawer {
+        width: 100% !important;
+        max-width: 650px !important;
+    }
+
+    .hologram-viewport {
+        width: 220px;
+        height: 220px;
+    }
+    .holo-ring-outer {
+        width: 200px;
+        height: 200px;
+    }
+    .holo-ring-middle {
+        width: 150px;
+        height: 150px;
+    }
+    .holo-ring-inner {
+        width: 105px;
+        height: 105px;
+    }
+    .holo-core {
+        width: 82px;
+        height: 82px;
+    }
+
+    /* Formulaires & Tableaux */
+    .user-form-grid {
+        grid-template-columns: repeat(2, 1fr);
+        gap: 14px;
+    }
+    .user-management-card {
+        padding: 20px 16px;
+    }
+    .styled-table {
+        min-width: 580px;
+    }
+
+    /* Modales */
+    .modal-content {
+        padding: 24px;
+        max-width: 90vw;
+    }
+}
+
+/* 4. SMARTPHONES & APPAREILS PORTABLES (max-width: 767px) */
+@media (max-width: 767px) {
+    body {
+        font-size: 13.5px;
+    }
+
+    /* Navigation Haute Mobile */
+    .top-nav {
+        height: 52px;
+        padding: 0 12px;
+    }
+    .nav-brand-text {
+        font-size: 15px;
+    }
+    .top-nav img {
+        height: 26px !important;
+    }
+    .user-trigger-name,
+    .user-trigger-chevron {
+        display: none !important;
+    }
+    .user-menu-trigger {
+        padding: 4px;
+        border: none;
+        background: transparent;
+    }
+
+    .page {
+        padding: 14px 10px;
+    }
+
+    /* En-têtes de page & Boutons d'action */
+    .header-bar {
+        margin-bottom: 16px;
+    }
+    .header-bar h1 {
+        font-size: 19px;
+        line-height: 1.3;
+    }
+    .header-bar > div:last-child {
+        width: 100%;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+    }
+    .header-bar button,
+    .header-bar .submit-btn,
+    .header-bar .action-btn-sm {
+        width: 100% !important;
+        justify-content: center;
+        padding: 11px 14px;
+        font-size: 13px;
+    }
+
+    /* Cartes KPI Dashboard */
+    .kpi-grid {
+        grid-template-columns: 1fr;
+        gap: 12px;
+        margin-bottom: 18px;
+    }
+    .kpi-card {
+        padding: 16px 14px;
+    }
+    .kpi-card h3 {
+        font-size: 12px;
+    }
+    .kpi-value {
+        font-size: 28px;
+    }
+
+    .kpi-details {
+        flex-direction: column;
+        gap: 12px;
+    }
+    .kpi-box {
+        padding: 14px;
+    }
+
+    /* Onglets de navigation du Dashboard */
+    .catalog-tabs {
+        flex-wrap: nowrap !important;
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+        padding-bottom: 6px;
+        gap: 6px;
+        margin-bottom: 14px;
+    }
+    .catalog-tab-btn {
+        flex-shrink: 0;
+        font-size: 12px;
+        padding: 7px 12px;
+        white-space: nowrap;
+    }
+
+    /* Catalogue des Formations */
+    .catalog-grid {
+        grid-template-columns: 1fr;
+        gap: 16px;
+    }
+    .course-card-thumbnail {
+        height: 140px;
+    }
+    .course-downloads-row,
+    .course-admin-actions-row {
+        flex-direction: column;
+        gap: 6px;
+    }
+
+    /* Filtres et recherche du catalogue */
+    #catalog-search,
+    #catalog-domain-filter,
+    #catalog-status-filter {
+        width: 100% !important;
+        margin-bottom: 8px;
+        font-size: 13.5px;
+    }
+
+    /* Écran de Connexion */
+    .login-card {
+        padding: 24px 16px !important;
+        border-radius: 12px !important;
+    }
+    .login-card h2 {
+        font-size: 21px !important;
+    }
+
+    /* Formulaires de Création & Édition */
+    .modern-form {
+        padding: 16px 12px;
+        gap: 12px;
+    }
+    .form-row {
+        flex-direction: column;
+        gap: 12px;
+    }
+    .drop-zone {
+        padding: 22px 14px;
+    }
+
+    /* Détails & Tuteur Vocal MALAM'IA */
+    .details-card {
+        padding: 16px 12px;
+    }
+    #page-details,
+    #page-evaluation {
+        padding: 12px 10px !important;
+    }
+    .hologram-viewport {
+        width: 170px;
+        height: 170px;
+        margin: 8px 0 14px 0;
+    }
+    .holo-ring-outer {
+        width: 155px;
+        height: 155px;
+    }
+    .holo-ring-middle {
+        width: 118px;
+        height: 118px;
+    }
+    .holo-ring-inner {
+        width: 80px;
+        height: 80px;
+    }
+    .holo-core {
+        width: 66px;
+        height: 66px;
+    }
+    .holo-avatar-icon {
+        width: 24px;
+        height: 24px;
+    }
+
+    #holo-speech-box {
+        width: 100% !important;
+        padding: 10px 12px;
+        font-size: 13px;
+        min-height: 40px;
+    }
+    #holo-action-btn {
+        width: 100% !important;
+        padding: 12px 16px;
+        font-size: 13.5px;
+    }
+    .course-document-drawer {
+        width: 100% !important;
+        max-width: 100% !important;
+        padding: 12px;
+    }
+
+    /* --- LECTEUR DE PRÉSENTATION ADAPTATIF SUR MOBILE --- */
+    .page-presentation-view.active {
+        top: 52px !important;
+        height: calc(100vh - 52px) !important;
+        max-height: calc(100vh - 52px) !important;
+        padding: 6px 8px !important;
+    }
+    .presentation-container {
+        flex-direction: column !important;
+        position: relative !important;
+        gap: 8px !important;
+        height: 100% !important;
+        overflow: hidden !important;
+    }
+    .presentation-main {
+        padding: 8px 10px !important;
+        border-radius: 8px !important;
+        height: 100% !important;
+    }
+    .presentation-header-toolbar {
+        flex-direction: column !important;
+        align-items: stretch !important;
+        gap: 6px !important;
+        margin-bottom: 6px !important;
+    }
+    .presentation-header-left {
+        width: 100% !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+    }
+    .presentation-header-left h2 {
+        font-size: 13.5px !important;
+        max-width: 55vw !important;
+    }
+    .presentation-header-controls {
+        width: 100% !important;
+        display: flex !important;
+        flex-wrap: wrap !important;
+        gap: 4px !important;
+        align-items: center !important;
+        justify-content: flex-start !important;
+    }
+    .presentation-header-controls .action-btn-sm,
+    .presentation-header-controls a {
+        padding: 4px 8px !important;
+        font-size: 11px !important;
+    }
+    .presentation-pdf-box {
+        padding: 4px !important;
+        border-radius: 8px !important;
+    }
+    .presentation-audio-card {
+        padding: 4px 8px !important;
+    }
+    .presentation-audio-card audio {
+        height: 32px !important;
+    }
+
+    /* Volet de Questions en Tiroir Flottant (Bottom Sheet) */
+    .presentation-chat-side {
+        position: fixed !important;
+        bottom: 0 !important;
+        left: 0 !important;
+        right: 0 !important;
+        width: 100vw !important;
+        max-width: 100vw !important;
+        height: min(78vh, 560px) !important;
+        max-height: 85vh !important;
+        z-index: 1200 !important;
+        border-radius: 18px 18px 0 0 !important;
+        box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.35) !important;
+        border: 1px solid #cbd5e1 !important;
+        border-bottom: none !important;
+        animation: slideUpDrawer 0.25s ease-out;
+        background: #ffffff !important;
+        padding: 14px 14px !important;
+    }
+    .mobile-chat-close-btn {
+        display: inline-flex !important;
+    }
+    #presentation-chat-history {
+        max-height: calc(75vh - 120px) !important;
+    }
+
+    @keyframes slideUpDrawer {
+        from { transform: translateY(100%); }
+        to { transform: translateY(0); }
+    }
+
+    /* Évaluation QCM & Orale */
+    .eval-header-bar {
+        padding: 12px 14px !important;
+        flex-direction: column !important;
+        align-items: stretch !important;
+        gap: 10px !important;
+    }
+    #eval-screen-intro {
+        padding: 22px 14px !important;
+        margin: 10px auto !important;
+    }
+    #eval-intro-start-btn {
+        width: 100% !important;
+        justify-content: center !important;
+        padding: 12px 20px !important;
+    }
+    .eval-qcm-option {
+        padding: 12px 14px !important;
+        font-size: 13.5px !important;
+        min-height: 48px !important;
+    }
+    #eval-record-mic-btn {
+        width: 100% !important;
+        padding: 14px !important;
+        font-size: 14px !important;
+    }
+
+    /* Tableaux Administratifs & RAG */
+    .user-management-card {
+        padding: 14px 10px;
+    }
+    .user-form-grid {
+        grid-template-columns: 1fr;
+        gap: 12px;
+    }
+    .styled-table {
+        min-width: 540px;
+    }
+    .rag-card {
+        padding: 14px 10px !important;
+    }
+    .rag-segmented-control {
+        flex-direction: column;
+    }
+    .rag-seg-btn {
+        width: 100%;
+        text-align: center;
+    }
+
+    /* Modales Responsive */
+    .modal-overlay {
+        padding: 8px !important;
+    }
+    .modal-content {
+        padding: 18px 14px !important;
+        border-radius: 12px !important;
+        max-width: 96vw !important;
+        width: 96vw !important;
+        max-height: 90vh !important;
+        overflow-y: auto !important;
+    }
+
+    /* Menu Déroulant Profil */
+    .user-dropdown-card {
+        right: -6px;
+        width: min(300px, 92vw);
+    }
+}
+
+/* 5. TRÈS PETITS ÉCRANS & SMARTPHONES COMPACTS (max-width: 480px) */
+@media (max-width: 480px) {
+    .top-nav {
+        height: 50px;
+        padding: 0 8px;
+    }
+    .nav-brand-text {
+        font-size: 14px !important;
+    }
+    .page {
+        padding: 10px 6px;
+    }
+    .header-bar h1 {
+        font-size: 17px;
+    }
+    .kpi-value {
+        font-size: 24px;
+    }
+    .hologram-viewport {
+        width: 145px;
+        height: 145px;
+    }
+    .holo-ring-outer {
+        width: 135px;
+        height: 135px;
+    }
+    .holo-ring-middle {
+        width: 100px;
+        height: 100px;
+    }
+    .holo-ring-inner {
+        width: 68px;
+        height: 68px;
+    }
+    .holo-core {
+        width: 54px;
+        height: 54px;
+    }
+    .holo-avatar-icon {
+        width: 20px;
+        height: 20px;
+    }
+    .login-card {
+        padding: 18px 12px !important;
+    }
+    .submit-btn {
+        padding: 10px 12px;
+        font-size: 12.5px;
+    }
+    .presentation-header-controls .action-btn-sm {
+        padding: 3px 6px !important;
+        font-size: 10.5px !important;
+    }
+    #presentation-speed-select {
+        font-size: 10.5px !important;
+    }
+    #loading-overlay > div {
+        padding: 18px 14px !important;
+        max-width: 94vw !important;
+    }
+}
