@@ -11,9 +11,9 @@ import os
 import sys
 import time
 import json
-import sqlite3
 import argparse
 from typing import List, Dict, Any
+from db import get_db_connection
 
 sys.stdout.reconfigure(encoding='utf-8')
 
@@ -36,8 +36,6 @@ CHROMA_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "chroma_db
 chroma_client = chromadb.PersistentClient(path=CHROMA_DIR)
 collection = chroma_client.get_or_create_collection(name="ai_formation_courses")
 
-DB_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "database.db")
-
 # Questions de test de reference par cours
 BENCHMARK_SUITES = {
     # Pyramide de Maslow
@@ -59,21 +57,20 @@ BENCHMARK_SUITES = {
 
 def get_courses_from_db():
     courses = []
-    if os.path.exists(DB_FILE):
-        try:
-            conn = sqlite3.connect(DB_FILE)
-            cur = conn.cursor()
-            cur.execute("SELECT id, title, base_filename FROM courses ORDER BY id ASC")
-            for row in cur.fetchall():
-                c_id, title, base_fn = row
-                courses.append({
-                    "id": c_id,
-                    "title": title,
-                    "base_id": base_fn or ""
-                })
-            conn.close()
-        except Exception as e:
-            print(f"[AVERTISSEMENT] Impossible de lire la base SQLite : {e}")
+    try:
+        conn = get_db_connection()
+        cur = conn.cursor()
+        cur.execute("SELECT id, title, base_filename FROM courses ORDER BY id ASC")
+        for row in cur.fetchall():
+            c_id, title, base_fn = row
+            courses.append({
+                "id": c_id,
+                "title": title,
+                "base_id": base_fn or ""
+            })
+        conn.close()
+    except Exception as e:
+        print(f"[AVERTISSEMENT] Impossible de lire la base PostgreSQL : {e}")
     return courses
 
 def query_rag(message: str, base_id: str, n_results: int = 3):

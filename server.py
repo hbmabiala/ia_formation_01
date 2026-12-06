@@ -10,7 +10,7 @@ import unicodedata
 from datetime import datetime, date, timedelta
 import pandas as pd
 from flask import Flask, request, jsonify, send_from_directory, send_file, Response
-import sqlite3
+from db import get_db_connection, IntegrityError
 from flask_cors import CORS
 from werkzeug.utils import secure_filename
 from dotenv import load_dotenv
@@ -92,15 +92,6 @@ def resolve_voice_profile(course_id=None, voice_key=None):
             pass
     return VOICE_PROFILES[0]
 
-def get_db_connection():
-    conn = sqlite3.connect('database.db', timeout=30.0)
-    try:
-        conn.execute("PRAGMA journal_mode=WAL;")
-    except Exception:
-        pass
-    conn.row_factory = sqlite3.Row
-    return conn
-
 # Jours fériés officiels de Côte d'Ivoire (compatible tuples (m, d) et chaînes 'MM-DD')
 CI_HOLIDAYS_FIXED = {
     (1, 1), (5, 1), (8, 7), (8, 15), (11, 1), (11, 15), (12, 25),
@@ -168,20 +159,25 @@ def refresh_assignment_statuses(conn=None):
             WHERE (course_id NOT IN (SELECT id FROM courses WHERE visibility = 'public'))
               AND status NOT IN ('completed', 'passed')
               AND due_date IS NOT NULL 
-              AND due_date < ?
+              AND due_date < %s
         ''', (now_str,))
         
         # 3. Réinitialiser le flag si complété ou prolongé
         conn.execute('''
             UPDATE course_assignments 
             SET is_overdue = 0
-            WHERE (status IN ('completed', 'passed') OR (due_date IS NOT NULL AND due_date >= ?))
+            WHERE (status IN ('completed', 'passed') OR (due_date IS NOT NULL AND due_date >= %s))
               AND is_overdue = 1
         ''', (now_str,))
         
         conn.commit()
     except Exception as e:
         print(f"Erreur refresh_assignment_statuses: {e}")
+        if not close_at_end:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
     finally:
         if close_at_end:
             conn.close()
@@ -196,24 +192,36 @@ def log_audit_event(user_id, action, object_type="", object_id="", metadata=None
         meta_str = json.dumps(metadata, ensure_ascii=False) if isinstance(metadata, (dict, list)) else str(metadata or "")
         conn.execute('''
             INSERT INTO audit_logs (user_id, action, object_type, object_id, metadata_json)
-            VALUES (?, ?, ?, ?, ?)
+            VALUES (%s, %s, %s, %s, %s)
         ''', (user_id, action, str(object_type), str(object_id), meta_str))
         conn.commit()
     except Exception as e:
         print(f"Erreur audit log: {e}")
+        if not close_at_end:
+            try:
+                conn.rollback()
+            except Exception:
+                pass
     finally:
         if close_at_end:
             conn.close()
+
+def _get_table_columns(cur, table_name):
+    cur.execute(
+        "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = %s",
+        (table_name,)
+    )
+    return [row['column_name'] for row in cur.fetchall()]
 
 def init_db():
     conn = get_db_connection()
     conn.execute('''
         CREATE TABLE IF NOT EXISTS courses (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            id SERIAL PRIMARY KEY,
             title TEXT NOT NULL,
-            desc TEXT,
+            "desc" TEXT,
             domain TEXT,
-            duration REAL,
+            duration DOUBLE PRECISION,
             level TEXT,
             pdf_url TEXT,
             script TEXT,
@@ -228,8 +236,7 @@ def init_db():
     
     # S'assurer que les colonnes de visibilité, miniature et voix existent dans courses
     cur = conn.cursor()
-    cur.execute("PRAGMA table_info(courses)")
-    course_columns = [row['name'] for row in cur.fetchall()]
+    course_columns = _get_table_columns(cur, 'courses')
     if 'visibility' not in course_columns:
         conn.execute("ALTER TABLE courses ADD COLUMN visibility TEXT DEFAULT 'public'")
     if 'target_directions' not in course_columns:
@@ -251,15 +258,12 @@ def init_db():
     if 'tutor_voice' not in course_columns:
         conn.execute("ALTER TABLE courses ADD COLUMN tutor_voice TEXT DEFAULT ''")
     
-    # Vérification et migration propre de la table users
-    cur = conn.cursor()
-    cur.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='users'")
-    table_row = cur.fetchone()
-    
-    if not table_row:
+    # Vérification de la table users
+    cur.execute("SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'users'")
+    if not cur.fetchone():
         conn.execute('''
             CREATE TABLE users (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                id SERIAL PRIMARY KEY,
                 matricule TEXT UNIQUE NOT NULL,
                 password TEXT NOT NULL,
                 nom TEXT NOT NULL,
@@ -270,53 +274,9 @@ def init_db():
                 role TEXT NOT NULL
             )
         ''')
-    elif 'username' in table_row[0]:
-        # Migration de l'ancienne table vers le nouveau schéma
-        conn.execute('''
-            CREATE TABLE IF NOT EXISTS users_new (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                matricule TEXT UNIQUE NOT NULL,
-                password TEXT NOT NULL,
-                nom TEXT NOT NULL,
-                prenom TEXT NOT NULL,
-                email TEXT,
-                poste TEXT,
-                direction TEXT,
-                role TEXT NOT NULL
-            )
-        ''')
-        
-        old_rows = conn.execute("SELECT * FROM users").fetchall()
-        for row in old_rows:
-            r = dict(row)
-            uid = r.get('id')
-            uname = str(r.get('username') or '')
-            matricule = r.get('matricule')
-            if not matricule:
-                matricule = 'ADMIN001' if uname.lower() == 'admin' else f'USR00{uid}'
-            nom = r.get('nom') or ('Super' if uname.lower() == 'admin' else 'Utilisateur')
-            prenom = r.get('prenom') or ('Admin' if uname.lower() == 'admin' else f'Compte {uid}')
-            role = r.get('role') or 'user'
-            if role == 'admin' or uname.lower() == 'admin':
-                role = 'superadmin'
-            elif role == 'apprenant':
-                role = 'user'
-            pwd = r.get('password') or 'admin123'
-            email = r.get('email')
-            poste = r.get('poste') or ('Super Administrateur' if role == 'superadmin' else '')
-            direction = r.get('direction') or ('Direction Générale' if role == 'superadmin' else '')
-            
-            conn.execute('''
-                INSERT OR REPLACE INTO users_new (id, matricule, password, nom, prenom, email, poste, direction, role)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ''', (uid, matricule, pwd, nom, prenom, email, poste, direction, role))
-            
-        conn.execute("DROP TABLE users")
-        conn.execute("ALTER TABLE users_new RENAME TO users")
 
     # S'assurer que les colonnes created_by, statut_contrat, date_embauche et manager existent dans users
-    cur.execute("PRAGMA table_info(users)")
-    user_columns = [row['name'] for row in cur.fetchall()]
+    user_columns = _get_table_columns(cur, 'users')
     if 'created_by' not in user_columns:
         conn.execute("ALTER TABLE users ADD COLUMN created_by INTEGER DEFAULT 1")
     if 'statut_contrat' not in user_columns:
@@ -329,22 +289,19 @@ def init_db():
     # Table des assignations de cours aux utilisateurs
     conn.execute('''
         CREATE TABLE IF NOT EXISTS course_assignments (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            id SERIAL PRIMARY KEY,
             user_id INTEGER NOT NULL,
             course_id INTEGER NOT NULL,
             assigned_by INTEGER,
             assigned_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             status TEXT DEFAULT 'assigned',
             source_rule_id INTEGER DEFAULT NULL,
-            FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
-            FOREIGN KEY(course_id) REFERENCES courses(id) ON DELETE CASCADE,
             UNIQUE(user_id, course_id)
         )
     ''')
     
     # S'assurer que source_rule_id et les colonnes d'échéance/scores existent dans course_assignments
-    cur.execute("PRAGMA table_info(course_assignments)")
-    ca_columns = [row['name'] for row in cur.fetchall()]
+    ca_columns = _get_table_columns(cur, 'course_assignments')
     if 'source_rule_id' not in ca_columns:
         conn.execute("ALTER TABLE course_assignments ADD COLUMN source_rule_id INTEGER DEFAULT NULL")
     if 'due_date' not in ca_columns:
@@ -352,11 +309,11 @@ def init_db():
     if 'is_overdue' not in ca_columns:
         conn.execute("ALTER TABLE course_assignments ADD COLUMN is_overdue INTEGER DEFAULT 0")
     if 'qcm_score' not in ca_columns:
-        conn.execute("ALTER TABLE course_assignments ADD COLUMN qcm_score REAL DEFAULT NULL")
+        conn.execute("ALTER TABLE course_assignments ADD COLUMN qcm_score DOUBLE PRECISION DEFAULT NULL")
     if 'oral_score' not in ca_columns:
-        conn.execute("ALTER TABLE course_assignments ADD COLUMN oral_score REAL DEFAULT NULL")
+        conn.execute("ALTER TABLE course_assignments ADD COLUMN oral_score DOUBLE PRECISION DEFAULT NULL")
     if 'final_score' not in ca_columns:
-        conn.execute("ALTER TABLE course_assignments ADD COLUMN final_score REAL DEFAULT NULL")
+        conn.execute("ALTER TABLE course_assignments ADD COLUMN final_score DOUBLE PRECISION DEFAULT NULL")
     if 'passed' not in ca_columns:
         conn.execute("ALTER TABLE course_assignments ADD COLUMN passed INTEGER DEFAULT 0")
     if 'completed_at' not in ca_columns:
@@ -365,52 +322,47 @@ def init_db():
     # Table de Consentement & Disclosure RGPD / AI Act (Traçabilité stricte)
     conn.execute('''
         CREATE TABLE IF NOT EXISTS user_consents (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            id SERIAL PRIMARY KEY,
             user_id INTEGER NOT NULL,
             disclosure_version TEXT NOT NULL,
             accepted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             status TEXT DEFAULT 'accepted',
-            ip_address TEXT DEFAULT '',
-            FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+            ip_address TEXT DEFAULT ''
         )
     ''')
 
     # Table des Évaluations Orales (Test oral 30%)
     conn.execute('''
         CREATE TABLE IF NOT EXISTS oral_evaluations (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            id SERIAL PRIMARY KEY,
             user_id INTEGER NOT NULL,
             course_id INTEGER NOT NULL,
             audio_filename TEXT DEFAULT '',
             transcript TEXT DEFAULT '',
-            score_oral REAL DEFAULT 0.0,
+            score_oral DOUBLE PRECISION DEFAULT 0.0,
             feedback TEXT DEFAULT '',
             evaluator_id INTEGER DEFAULT NULL,
-            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
-            FOREIGN KEY(course_id) REFERENCES courses(id) ON DELETE CASCADE
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     ''')
 
     # Table de Suivi des Téléchargements
     conn.execute('''
         CREATE TABLE IF NOT EXISTS document_downloads (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            id SERIAL PRIMARY KEY,
             user_id INTEGER NOT NULL,
             course_id INTEGER NOT NULL,
             module_id INTEGER DEFAULT 1,
             doc_type TEXT NOT NULL,
             filename TEXT NOT NULL,
-            downloaded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
-            FOREIGN KEY(course_id) REFERENCES courses(id) ON DELETE CASCADE
+            downloaded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     ''')
 
     # Table d'Audit Trail et Journalisation des Événements
     conn.execute('''
         CREATE TABLE IF NOT EXISTS audit_logs (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            id SERIAL PRIMARY KEY,
             user_id INTEGER,
             action TEXT NOT NULL,
             object_type TEXT DEFAULT '',
@@ -423,19 +375,18 @@ def init_db():
     # Table de Présence et Activité en Temps Réel (Pings utilisateurs)
     conn.execute('''
         CREATE TABLE IF NOT EXISTS active_user_pings (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            id SERIAL PRIMARY KEY,
             user_id INTEGER UNIQUE NOT NULL,
             last_ping TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
             course_id INTEGER DEFAULT NULL,
-            module_id INTEGER DEFAULT NULL,
-            FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE
+            module_id INTEGER DEFAULT NULL
         )
     ''')
 
     # Table des Règles d'Attribution Automatique Permanente (Parcours Dynamiques)
     conn.execute('''
         CREATE TABLE IF NOT EXISTS assignment_rules (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            id SERIAL PRIMARY KEY,
             name TEXT NOT NULL,
             description TEXT DEFAULT '',
             target_direction TEXT DEFAULT '',
@@ -452,42 +403,37 @@ def init_db():
     # Table des Évaluations Certifiantes et Diagnostics Pédagogiques IA
     conn.execute('''
         CREATE TABLE IF NOT EXISTS course_evaluations (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            id SERIAL PRIMARY KEY,
             user_id INTEGER NOT NULL,
             course_id INTEGER NOT NULL,
-            score REAL NOT NULL,
+            score DOUBLE PRECISION NOT NULL,
             total_questions INTEGER NOT NULL,
             correct_answers INTEGER NOT NULL,
             answers_json TEXT,
             diagnostic_json TEXT,
             passed INTEGER DEFAULT 0,
-            completed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
-            FOREIGN KEY(course_id) REFERENCES courses(id) ON DELETE CASCADE
+            completed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     ''')
 
     # Table de suivi du visionnage et de complétion des formations
     conn.execute('''
         CREATE TABLE IF NOT EXISTS user_course_progress (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            id SERIAL PRIMARY KEY,
             user_id INTEGER NOT NULL,
             course_id INTEGER NOT NULL,
             completed_training INTEGER DEFAULT 0,
             completed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            FOREIGN KEY(user_id) REFERENCES users(id) ON DELETE CASCADE,
-            FOREIGN KEY(course_id) REFERENCES courses(id) ON DELETE CASCADE,
             UNIQUE(user_id, course_id)
         )
     ''')
-    cur.execute("PRAGMA table_info(user_course_progress)")
-    ucp_columns = [row['name'] for row in cur.fetchall()]
+    ucp_columns = _get_table_columns(cur, 'user_course_progress')
     if 'current_slide' not in ucp_columns:
         conn.execute("ALTER TABLE user_course_progress ADD COLUMN current_slide INTEGER DEFAULT 1")
     if 'total_slides' not in ucp_columns:
         conn.execute("ALTER TABLE user_course_progress ADD COLUMN total_slides INTEGER DEFAULT 1")
     if 'progress_percent' not in ucp_columns:
-        conn.execute("ALTER TABLE user_course_progress ADD COLUMN progress_percent REAL DEFAULT 0.0")
+        conn.execute("ALTER TABLE user_course_progress ADD COLUMN progress_percent DOUBLE PRECISION DEFAULT 0.0")
     if 'last_mode' not in ucp_columns:
         conn.execute("ALTER TABLE user_course_progress ADD COLUMN last_mode TEXT DEFAULT 'presentation'")
     if 'updated_at' not in ucp_columns:
@@ -498,7 +444,7 @@ def init_db():
     if not superadmin:
         conn.execute('''
             INSERT INTO users (matricule, password, nom, prenom, email, poste, direction, role, created_by, statut_contrat, date_embauche) 
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'CDI', date('now'))
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, 'CDI', TO_CHAR(CURRENT_DATE, 'YYYY-MM-DD'))
         ''', ('ADMIN001', 'admin123', 'Super', 'Admin', 'admin@sgci.ci', 'Super Administrateur', 'Direction Generale', 'superadmin', 1))
     else:
         conn.execute('''
@@ -512,8 +458,8 @@ def init_db():
                 direction = COALESCE(NULLIF(direction, ''), 'Direction Generale'),
                 created_by = 1,
                 statut_contrat = COALESCE(NULLIF(statut_contrat, ''), 'CDI'),
-                date_embauche = COALESCE(NULLIF(date_embauche, ''), date('now'))
-            WHERE id = ?
+                date_embauche = COALESCE(NULLIF(date_embauche, ''), TO_CHAR(CURRENT_DATE, 'YYYY-MM-DD'))
+            WHERE id = %s
         ''', (superadmin['id'],))
     
     # Nettoyer d'éventuelles progressions ou évaluations de test enregistrées pour les admins / superadmin
@@ -746,22 +692,24 @@ def _async_course_creation_worker(task_id, raw_filepath, title, desc, domain, du
         slides_json = json.dumps(gen_result.get('slides_data', []))
         quiz_data_json = gen_result.get('quiz_data', '')
         
-        # Sauvegarder dans SQLite
+        # Sauvegarder dans PostgreSQL
+        duration_val = float(duration) if duration not in (None, '') else 1.0
         conn = get_db_connection()
         cur = conn.cursor()
         cur.execute('''
             INSERT INTO courses (
-                title, desc, domain, duration, level, pdf_url, script, slides_data, 
+                title, "desc", domain, duration, level, pdf_url, script, slides_data, 
                 visibility, target_directions, target_postes, thumbnail_url,
                 audio_url, timestamps_url, pptx_url, base_filename, quiz_data, tutor_voice
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            RETURNING id
         ''', (
-            title, desc, domain, duration, level, pdf_url, script_json, slides_json,
+            title, desc, domain, duration_val, level, pdf_url, script_json, slides_json,
             visibility, target_directions, target_postes, thumbnail_url,
             audio_url, timestamps_url, pptx_url, task_id, quiz_data_json, tutor_voice
         ))
-        new_id = cur.lastrowid
+        new_id = cur.fetchone()[0]
         conn.commit()
         conn.close()
 
@@ -823,17 +771,17 @@ def get_courses():
     assigned_course_ids = set()
     if user_id:
         try:
-            user_row = conn.execute('SELECT * FROM users WHERE id = ?', (int(user_id),)).fetchone()
+            user_row = conn.execute('SELECT * FROM users WHERE id = %s', (int(user_id),)).fetchone()
             if user_row:
                 user_info = dict(user_row)
-            assigned_rows = conn.execute('SELECT course_id FROM course_assignments WHERE user_id = ?', (int(user_id),)).fetchall()
+            assigned_rows = conn.execute('SELECT course_id FROM course_assignments WHERE user_id = %s', (int(user_id),)).fetchall()
             assigned_course_ids = {row['course_id'] for row in assigned_rows}
 
             # Récupérer les formations suivies / terminées et la progression par cours
             progress_rows = conn.execute('''
                 SELECT course_id, completed_training, current_slide, total_slides, progress_percent, last_mode, updated_at
                 FROM user_course_progress 
-                WHERE user_id = ?
+                WHERE user_id = %s
             ''', (int(user_id),)).fetchall()
             completed_training_ids = {row['course_id'] for row in progress_rows if row['completed_training']}
             user_progress_map = {}
@@ -851,7 +799,7 @@ def get_courses():
             eval_rows = conn.execute('''
                 SELECT course_id, score, passed, completed_at 
                 FROM course_evaluations 
-                WHERE user_id = ? 
+                WHERE user_id = %s 
                 ORDER BY id ASC
             ''', (int(user_id),)).fetchall()
             user_evals = {}
@@ -952,11 +900,11 @@ def get_admin_dashboard_summary():
         conn = get_db_connection()
         user_info = None
         if user_id:
-            user_row = conn.execute('SELECT * FROM users WHERE id = ?', (int(user_id),)).fetchone()
+            user_row = conn.execute('SELECT * FROM users WHERE id = %s', (int(user_id),)).fetchone()
             if user_row:
                 user_info = dict(user_row)
         
-        courses_db = conn.execute('SELECT id, title, desc, domain, duration, level, visibility FROM courses ORDER BY id ASC').fetchall()
+        courses_db = conn.execute('SELECT id, title, "desc", domain, duration, level, visibility FROM courses ORDER BY id ASC').fetchall()
         users_count = conn.execute('SELECT COUNT(*) as count FROM users').fetchone()['count']
         assignments_count = conn.execute('SELECT COUNT(*) as count FROM course_assignments').fetchone()['count']
         conn.close()
@@ -1052,18 +1000,19 @@ def update_course(id):
                 thumb_file.save(thumb_path)
                 thumbnail_url = f"/{thumb_path.replace(chr(92), '/')}"
 
+    duration_val = float(duration) if duration not in (None, '') else 0.0
     conn = get_db_connection()
     if tutor_voice and tutor_voice != 'auto':
         voice_prof = resolve_voice_profile(voice_key=tutor_voice)
         conn.execute('''
             UPDATE courses 
-            SET title=?, desc=?, domain=?, duration=?, level=?, visibility=?, target_directions=?, target_postes=?, thumbnail_url=?, tutor_voice=?
-            WHERE id=?
+            SET title=%s, "desc"=%s, domain=%s, duration=%s, level=%s, visibility=%s, target_directions=%s, target_postes=%s, thumbnail_url=%s, tutor_voice=%s
+            WHERE id=%s
         ''', (
             title, 
             desc, 
             domain, 
-            duration, 
+            duration_val, 
             level, 
             visibility, 
             target_directions, 
@@ -1075,13 +1024,13 @@ def update_course(id):
     else:
         conn.execute('''
             UPDATE courses 
-            SET title=?, desc=?, domain=?, duration=?, level=?, visibility=?, target_directions=?, target_postes=?, thumbnail_url=?
-            WHERE id=?
+            SET title=%s, "desc"=%s, domain=%s, duration=%s, level=%s, visibility=%s, target_directions=%s, target_postes=%s, thumbnail_url=%s
+            WHERE id=%s
         ''', (
             title, 
             desc, 
             domain, 
-            duration, 
+            duration_val, 
             level, 
             visibility, 
             target_directions, 
@@ -1096,7 +1045,7 @@ def update_course(id):
 @app.route('/api/courses/<int:id>', methods=['DELETE'])
 def delete_course(id):
     conn = get_db_connection()
-    course = conn.execute('SELECT * FROM courses WHERE id=?', (id,)).fetchone()
+    course = conn.execute('SELECT * FROM courses WHERE id=%s', (id,)).fetchone()
     if course:
         c = dict(course)
         for key in ['pdf_url', 'audio_url', 'timestamps_url', 'pptx_url', 'thumbnail_url']:
@@ -1106,9 +1055,9 @@ def delete_course(id):
                 if os.path.exists(rel_path):
                     try: os.remove(rel_path)
                     except Exception: pass
-        conn.execute('DELETE FROM courses WHERE id=?', (id,))
-        conn.execute('DELETE FROM course_assignments WHERE course_id=?', (id,))
-        conn.execute('DELETE FROM user_course_progress WHERE course_id=?', (id,))
+        conn.execute('DELETE FROM courses WHERE id=%s', (id,))
+        conn.execute('DELETE FROM course_assignments WHERE course_id=%s', (id,))
+        conn.execute('DELETE FROM user_course_progress WHERE course_id=%s', (id,))
         conn.commit()
     conn.close()
     return jsonify({'success': True})
@@ -1122,14 +1071,14 @@ def complete_course_training(id):
     
     conn = get_db_connection()
     try:
-        user = conn.execute("SELECT role FROM users WHERE id = ?", (int(user_id),)).fetchone()
+        user = conn.execute("SELECT role FROM users WHERE id = %s", (int(user_id),)).fetchone()
         if user and user['role'] in ['superadmin', 'admin']:
             conn.close()
             return jsonify({'success': True, 'message': 'Ignoré pour les administrateurs'})
 
         conn.execute('''
             INSERT INTO user_course_progress (user_id, course_id, completed_training, completed_at)
-            VALUES (?, ?, 1, CURRENT_TIMESTAMP)
+            VALUES (%s, %s, 1, CURRENT_TIMESTAMP)
             ON CONFLICT(user_id, course_id) DO UPDATE SET
                 completed_training = 1,
                 completed_at = CURRENT_TIMESTAMP
@@ -1139,7 +1088,7 @@ def complete_course_training(id):
         conn.execute('''
             UPDATE course_assignments 
             SET status = 'in_progress'
-            WHERE user_id = ? AND course_id = ? AND status = 'assigned'
+            WHERE user_id = %s AND course_id = %s AND status = 'assigned'
         ''', (int(user_id), id))
         
         conn.commit()
@@ -1158,7 +1107,7 @@ def save_course_progress(id):
     
     conn = get_db_connection()
     try:
-        user = conn.execute("SELECT role FROM users WHERE id = ?", (int(user_id),)).fetchone()
+        user = conn.execute("SELECT role FROM users WHERE id = %s", (int(user_id),)).fetchone()
         if user and user['role'] in ['superadmin', 'admin']:
             conn.close()
             return jsonify({'success': True, 'message': 'Progression non enregistrée pour les administrateurs'})
@@ -1174,7 +1123,7 @@ def save_course_progress(id):
                 user_id, course_id, current_slide, total_slides, progress_percent,
                 last_mode, completed_training, completed_at, updated_at
             )
-            VALUES (?, ?, ?, ?, ?, ?, ?, CASE WHEN ? = 1 THEN CURRENT_TIMESTAMP ELSE NULL END, CURRENT_TIMESTAMP)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, CASE WHEN %s = 1 THEN CURRENT_TIMESTAMP ELSE NULL END, CURRENT_TIMESTAMP)
             ON CONFLICT(user_id, course_id) DO UPDATE SET
                 current_slide = excluded.current_slide,
                 total_slides = excluded.total_slides,
@@ -1192,8 +1141,8 @@ def save_course_progress(id):
         assign_status = 'completed' if completed else 'in_progress'
         conn.execute('''
             UPDATE course_assignments 
-            SET status = ?
-            WHERE user_id = ? AND course_id = ?
+            SET status = %s
+            WHERE user_id = %s AND course_id = %s
         ''', (assign_status, int(user_id), id))
         
         conn.commit()
@@ -1223,7 +1172,7 @@ def reset_course_progress(id):
             SET current_slide = 1,
                 progress_percent = 0.0,
                 updated_at = CURRENT_TIMESTAMP
-            WHERE user_id = ? AND course_id = ?
+            WHERE user_id = %s AND course_id = %s
         ''', (int(user_id), id))
         conn.commit()
     except Exception as e:
@@ -1236,7 +1185,7 @@ def reset_course_progress(id):
 @app.route('/api/courses/<int:id>/quiz', methods=['GET'])
 def get_course_quiz(id):
     conn = get_db_connection()
-    course = conn.execute('SELECT * FROM courses WHERE id=?', (id,)).fetchone()
+    course = conn.execute('SELECT * FROM courses WHERE id=%s', (id,)).fetchone()
     if not course:
         conn.close()
         return jsonify({'error': 'Cours introuvable'}), 404
@@ -1271,7 +1220,7 @@ def get_course_quiz(id):
                 num_questions=5
             )
             if quiz_questions:
-                conn.execute('UPDATE courses SET quiz_data=? WHERE id=?', (json.dumps(quiz_questions, ensure_ascii=False), id))
+                conn.execute('UPDATE courses SET quiz_data=%s WHERE id=%s', (json.dumps(quiz_questions, ensure_ascii=False), id))
                 conn.commit()
         except Exception as e:
             print(f"Erreur lors de la génération du quiz: {e}")
@@ -1279,12 +1228,12 @@ def get_course_quiz(id):
     # Récupérer la dernière évaluation de cet apprenant pour ce cours s'il est spécifié
     user_id = request.args.get('user_id')
     latest_eval = None
-    if user_id:
+    if user_id and str(user_id).isdigit():
         row = conn.execute('''
             SELECT * FROM course_evaluations 
-            WHERE course_id = ? AND user_id = ?
+            WHERE course_id = %s AND user_id = %s
             ORDER BY id DESC LIMIT 1
-        ''', (id, user_id)).fetchone()
+        ''', (id, int(user_id))).fetchone()
         if row:
             latest_eval = dict(row)
             if latest_eval.get('diagnostic_json'):
@@ -1327,7 +1276,7 @@ def get_evaluation_detail(eval_id):
         SELECT e.*, c.title as course_title, c.domain as course_domain
         FROM course_evaluations e
         JOIN courses c ON e.course_id = c.id
-        WHERE e.id = ?
+        WHERE e.id = %s
     ''', (eval_id,)).fetchone()
     conn.close()
     
@@ -1354,7 +1303,7 @@ def get_evaluation_detail(eval_id):
 @app.route('/api/courses/<int:id>/quiz/submit', methods=['POST'])
 def submit_course_quiz(id):
     conn = get_db_connection()
-    course = conn.execute('SELECT * FROM courses WHERE id=?', (id,)).fetchone()
+    course = conn.execute('SELECT * FROM courses WHERE id=%s', (id,)).fetchone()
     if not course:
         conn.close()
         return jsonify({'error': 'Cours introuvable'}), 404
@@ -1389,11 +1338,13 @@ def submit_course_quiz(id):
     eval_id = None
     
     if user_id:
+        user_id = int(user_id)
         cur = conn.cursor()
         cur.execute('''
             INSERT INTO course_evaluations (
                 user_id, course_id, score, total_questions, correct_answers, answers_json, diagnostic_json, passed, completed_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+            RETURNING id
         ''', (
             user_id,
             id,
@@ -1405,10 +1356,10 @@ def submit_course_quiz(id):
             1 if eval_result['passed'] else 0,
             now_iso
         ))
-        eval_id = cur.lastrowid
+        eval_id = cur.fetchone()[0]
         
         # Vérification assignation vs formation publique (Section 26 & 28)
-        assign_row = conn.execute("SELECT * FROM course_assignments WHERE course_id = ? AND user_id = ?", (id, user_id)).fetchone()
+        assign_row = conn.execute("SELECT * FROM course_assignments WHERE course_id = %s AND user_id = %s", (id, user_id)).fetchone()
         is_assigned = (assign_row is not None) and (course['visibility'] != 'public')
         qcm_score = eval_result['score']
         
@@ -1417,7 +1368,7 @@ def submit_course_quiz(id):
         
         if is_assigned:
             # Récupérer l'éventuelle évaluation orale déjà enregistrée
-            oral_row = conn.execute("SELECT score_oral FROM oral_evaluations WHERE course_id = ? AND user_id = ? ORDER BY id DESC LIMIT 1", (id, user_id)).fetchone()
+            oral_row = conn.execute("SELECT score_oral FROM oral_evaluations WHERE course_id = %s AND user_id = %s ORDER BY id DESC LIMIT 1", (id, user_id)).fetchone()
             oral_score = oral_row['score_oral'] if oral_row else None
             eval_result['oral_score'] = oral_score
             eval_result['qcm_weight'] = 0.70
@@ -1434,9 +1385,9 @@ def submit_course_quiz(id):
                 
                 conn.execute('''
                     UPDATE course_assignments 
-                    SET qcm_score = ?, oral_score = ?, final_score = ?, passed = ?, 
-                        status = ?, completed_at = CASE WHEN ? = 1 THEN CURRENT_TIMESTAMP ELSE completed_at END
-                    WHERE course_id = ? AND user_id = ?
+                    SET qcm_score = %s, oral_score = %s, final_score = %s, passed = %s, 
+                        status = %s, completed_at = CASE WHEN %s = 1 THEN CURRENT_TIMESTAMP ELSE completed_at END
+                    WHERE course_id = %s AND user_id = %s
                 ''', (qcm_score, oral_score, final_score, 1 if final_passed else 0, 'completed' if final_passed else 'failed', 1 if final_passed else 0, id, user_id))
             else:
                 eval_result['final_score'] = round(qcm_score * 0.70, 1)
@@ -1446,8 +1397,8 @@ def submit_course_quiz(id):
                 
                 conn.execute('''
                     UPDATE course_assignments 
-                    SET qcm_score = ?, status = 'pending_oral'
-                    WHERE course_id = ? AND user_id = ?
+                    SET qcm_score = %s, status = 'pending_oral'
+                    WHERE course_id = %s AND user_id = %s
                 ''', (qcm_score, id, user_id))
         else:
             # Formation publique ou non-assignée : validation directe sur le QCM (seuil 70%)
@@ -1457,9 +1408,9 @@ def submit_course_quiz(id):
             if assign_row:
                 conn.execute('''
                     UPDATE course_assignments 
-                    SET qcm_score = ?, final_score = ?, passed = ?, status = ?,
-                        completed_at = CASE WHEN ? = 1 THEN CURRENT_TIMESTAMP ELSE completed_at END
-                    WHERE course_id = ? AND user_id = ?
+                    SET qcm_score = %s, final_score = %s, passed = %s, status = %s,
+                        completed_at = CASE WHEN %s = 1 THEN CURRENT_TIMESTAMP ELSE completed_at END
+                    WHERE course_id = %s AND user_id = %s
                 ''', (qcm_score, qcm_score, 1 if eval_result['passed'] else 0, 'completed' if eval_result['passed'] else 'failed', 1 if eval_result['passed'] else 0, id, user_id))
 
         log_audit_event(user_id, 'SUBMIT_QCM', 'evaluation', eval_id, {
@@ -1484,19 +1435,19 @@ def submit_course_quiz(id):
 def get_course_oral_questions(id):
     """Retourne la consigne et les questions du test oral pour une formation (Section 27)."""
     conn = get_db_connection()
-    course = conn.execute('SELECT * FROM courses WHERE id=?', (id,)).fetchone()
+    course = conn.execute('SELECT * FROM courses WHERE id=%s', (id,)).fetchone()
     if not course:
         conn.close()
         return jsonify({'error': 'Cours introuvable'}), 404
         
     user_id = request.args.get('user_id')
     latest_oral = None
-    if user_id:
+    if user_id and str(user_id).isdigit():
         row = conn.execute('''
             SELECT * FROM oral_evaluations 
-            WHERE course_id = ? AND user_id = ? 
+            WHERE course_id = %s AND user_id = %s 
             ORDER BY id DESC LIMIT 1
-        ''', (id, user_id)).fetchone()
+        ''', (id, int(user_id))).fetchone()
         if row:
             latest_oral = dict(row)
             
@@ -1533,7 +1484,7 @@ def submit_oral_evaluation(id):
     Calcule le score combiné : Final = (QCM * 70%) + (Oral * 30%).
     """
     conn = get_db_connection()
-    course = conn.execute('SELECT * FROM courses WHERE id=?', (id,)).fetchone()
+    course = conn.execute('SELECT * FROM courses WHERE id=%s', (id,)).fetchone()
     if not course:
         conn.close()
         return jsonify({'error': 'Cours introuvable'}), 404
@@ -1620,20 +1571,22 @@ def submit_oral_evaluation(id):
     score_oral = round(score_oral, 1)
 
     # 3. Enregistrement dans la table oral_evaluations
+    user_id = int(user_id)
     cur = conn.cursor()
     cur.execute('''
         INSERT INTO oral_evaluations (user_id, course_id, audio_filename, transcript, score_oral, feedback)
-        VALUES (?, ?, ?, ?, ?, ?)
+        VALUES (%s, %s, %s, %s, %s, %s)
+        RETURNING id
     ''', (user_id, id, audio_filename, transcript, score_oral, feedback))
-    oral_id = cur.lastrowid
+    oral_id = cur.fetchone()[0]
 
     # 4. Calcul de la note finale combinée (70% QCM + 30% Oral)
-    assign_row = conn.execute("SELECT * FROM course_assignments WHERE course_id = ? AND user_id = ?", (id, user_id)).fetchone()
+    assign_row = conn.execute("SELECT * FROM course_assignments WHERE course_id = %s AND user_id = %s", (id, user_id)).fetchone()
     qcm_score = assign_row['qcm_score'] if (assign_row and assign_row['qcm_score'] is not None) else None
     
     if qcm_score is None:
         # Chercher dans la table course_evaluations
-        ce_row = conn.execute("SELECT score FROM course_evaluations WHERE course_id = ? AND user_id = ? ORDER BY id DESC LIMIT 1", (id, user_id)).fetchone()
+        ce_row = conn.execute("SELECT score FROM course_evaluations WHERE course_id = %s AND user_id = %s ORDER BY id DESC LIMIT 1", (id, user_id)).fetchone()
         if ce_row:
             qcm_score = ce_row['score']
 
@@ -1647,15 +1600,15 @@ def submit_oral_evaluation(id):
         
         conn.execute('''
             UPDATE course_assignments 
-            SET oral_score = ?, final_score = ?, passed = ?, status = ?,
-                completed_at = CASE WHEN ? = 1 THEN CURRENT_TIMESTAMP ELSE completed_at END
-            WHERE course_id = ? AND user_id = ?
+            SET oral_score = %s, final_score = %s, passed = %s, status = %s,
+                completed_at = CASE WHEN %s = 1 THEN CURRENT_TIMESTAMP ELSE completed_at END
+            WHERE course_id = %s AND user_id = %s
         ''', (score_oral, final_score, 1 if final_passed else 0, status_assign, 1 if final_passed else 0, id, user_id))
     else:
         conn.execute('''
             UPDATE course_assignments 
-            SET oral_score = ?
-            WHERE course_id = ? AND user_id = ?
+            SET oral_score = %s
+            WHERE course_id = %s AND user_id = %s
         ''', (score_oral, id, user_id))
 
     log_audit_event(user_id, 'SUBMIT_ORAL', 'oral_evaluation', oral_id, {
@@ -1687,7 +1640,7 @@ def get_user_evaluations(user_id):
         SELECT e.*, c.title as course_title, c.domain as course_domain
         FROM course_evaluations e
         JOIN courses c ON e.course_id = c.id
-        WHERE e.user_id = ?
+        WHERE e.user_id = %s
         ORDER BY e.id DESC
     ''', (user_id,)).fetchall()
     conn.close()
@@ -1981,7 +1934,7 @@ def login():
     user = conn.execute('''
         SELECT id, matricule, nom, prenom, email, poste, direction, role, password 
         FROM users 
-        WHERE (UPPER(matricule) = UPPER(?) OR LOWER(email) = LOWER(?) OR matricule = ?) AND password = ?
+        WHERE (UPPER(matricule) = UPPER(%s) OR LOWER(email) = LOWER(%s) OR matricule = %s) AND password = %s
     ''', (identifier, identifier, identifier, password)).fetchone()
     
     # Fallback si l'utilisateur saisit 'admin' ou le matricule sans casse
@@ -1989,7 +1942,7 @@ def login():
         user = conn.execute('''
             SELECT id, matricule, nom, prenom, email, poste, direction, role, password 
             FROM users 
-            WHERE (LOWER(matricule) = LOWER(?) OR LOWER(nom) = LOWER(?) OR LOWER(email) = LOWER(?)) AND password = ?
+            WHERE (LOWER(matricule) = LOWER(%s) OR LOWER(nom) = LOWER(%s) OR LOWER(email) = LOWER(%s)) AND password = %s
         ''', (identifier, identifier, identifier, password)).fetchone()
 
     conn.close()
@@ -2061,7 +2014,7 @@ def sync_rule_assignments(user_id=None, rule_id=None):
     try:
         users = []
         if user_id:
-            u_row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+            u_row = conn.execute("SELECT * FROM users WHERE id = %s", (user_id,)).fetchone()
             if u_row:
                 users = [dict(u_row)]
         else:
@@ -2069,7 +2022,7 @@ def sync_rule_assignments(user_id=None, rule_id=None):
             
         rules = []
         if rule_id:
-            r_row = conn.execute("SELECT * FROM assignment_rules WHERE id = ? AND is_active = 1", (rule_id,)).fetchone()
+            r_row = conn.execute("SELECT * FROM assignment_rules WHERE id = %s AND is_active = 1", (rule_id,)).fetchone()
             if r_row:
                 rules = [dict(r_row)]
         else:
@@ -2091,12 +2044,13 @@ def sync_rule_assignments(user_id=None, rule_id=None):
                     continue
                 if evaluate_user_rule_match(user, rule):
                     for cid in c_ids:
-                        c_row = conn.execute("SELECT visibility FROM courses WHERE id = ?", (int(cid),)).fetchone()
+                        c_row = conn.execute("SELECT visibility FROM courses WHERE id = %s", (int(cid),)).fetchone()
                         is_pub = c_row and c_row['visibility'] == 'public'
                         due_val = None if is_pub else calculate_business_deadline(datetime.now(), 10).strftime('%Y-%m-%d %H:%M:%S')
                         conn.execute('''
-                            INSERT OR IGNORE INTO course_assignments (user_id, course_id, assigned_by, source_rule_id, status, due_date, is_overdue)
-                            VALUES (?, ?, ?, ?, 'assigned', ?, 0)
+                            INSERT INTO course_assignments (user_id, course_id, assigned_by, source_rule_id, status, due_date, is_overdue)
+                            VALUES (%s, %s, %s, %s, 'assigned', %s, 0)
+                            ON CONFLICT (user_id, course_id) DO NOTHING
                         ''', (user['id'], int(cid), created_by, rule_id_val, due_val))
         conn.commit()
     except Exception as e:
@@ -2155,16 +2109,17 @@ def create_user():
 
     conn = get_db_connection()
     try:
-        existing = conn.execute('SELECT id FROM users WHERE UPPER(matricule) = ?', (matricule,)).fetchone()
+        existing = conn.execute('SELECT id FROM users WHERE UPPER(matricule) = %s', (matricule,)).fetchone()
         if existing:
             return jsonify({'success': False, 'error': f'Le matricule "{matricule}" est déjà utilisé'}), 400
 
         cur = conn.cursor()
         cur.execute('''
             INSERT INTO users (matricule, password, nom, prenom, email, poste, direction, role, created_by, statut_contrat, date_embauche, manager) 
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            RETURNING id
         ''', (matricule, password, nom, prenom, email, poste, direction, role, created_by, statut_contrat, date_embauche, manager))
-        new_id = cur.lastrowid
+        new_id = cur.fetchone()[0]
         conn.commit()
         conn.close()
         
@@ -2172,7 +2127,9 @@ def create_user():
         sync_rule_assignments(user_id=new_id)
         
         return jsonify({'success': True, 'id': new_id})
-    except sqlite3.IntegrityError:
+    except IntegrityError:
+        try: conn.rollback()
+        except Exception: pass
         return jsonify({'success': False, 'error': f'Le matricule "{matricule}" est déjà utilisé'}), 400
     except Exception as e:
         return jsonify({'success': False, 'error': str(e)}), 500
@@ -2441,9 +2398,10 @@ def import_users():
             cur = conn.cursor()
             cur.execute('''
                 INSERT INTO users (matricule, password, nom, prenom, email, poste, direction, role, created_by, statut_contrat, date_embauche, manager)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+                RETURNING id
             ''', (matricule, password, nom, prenom, email, poste, direction, role, created_by, statut_contrat, date_embauche, ''))
-            new_id = cur.lastrowid
+            new_id = cur.fetchone()[0]
 
             file_matricules.add(matricule)
             existing_matricules.add(matricule)
@@ -2505,7 +2463,7 @@ def update_user(id):
         
     conn = get_db_connection()
     try:
-        existing = conn.execute('SELECT id FROM users WHERE UPPER(matricule) = ? AND id != ?', (matricule, id)).fetchone()
+        existing = conn.execute('SELECT id FROM users WHERE UPPER(matricule) = %s AND id != %s', (matricule, id)).fetchone()
         if existing:
             return jsonify({'success': False, 'error': f'Le matricule "{matricule}" est déjà attribué à un autre utilisateur'}), 400
 
@@ -2513,14 +2471,14 @@ def update_user(id):
         if password:
             cur.execute('''
                 UPDATE users 
-                SET matricule=?, password=?, nom=?, prenom=?, email=?, poste=?, direction=?, role=?, statut_contrat=?, date_embauche=?, manager=?
-                WHERE id=?
+                SET matricule=%s, password=%s, nom=%s, prenom=%s, email=%s, poste=%s, direction=%s, role=%s, statut_contrat=%s, date_embauche=%s, manager=%s
+                WHERE id=%s
             ''', (matricule, password, nom, prenom, email, poste, direction, role, statut_contrat, date_embauche, manager, id))
         else:
             cur.execute('''
                 UPDATE users 
-                SET matricule=?, nom=?, prenom=?, email=?, poste=?, direction=?, role=?, statut_contrat=?, date_embauche=?, manager=?
-                WHERE id=?
+                SET matricule=%s, nom=%s, prenom=%s, email=%s, poste=%s, direction=%s, role=%s, statut_contrat=%s, date_embauche=%s, manager=%s
+                WHERE id=%s
             ''', (matricule, nom, prenom, email, poste, direction, role, statut_contrat, date_embauche, manager, id))
         conn.commit()
         conn.close()
@@ -2538,7 +2496,7 @@ def update_user(id):
 @app.route('/api/users/<int:id>', methods=['DELETE'])
 def delete_user(id):
     conn = get_db_connection()
-    user = conn.execute('SELECT * FROM users WHERE id=?', (id,)).fetchone()
+    user = conn.execute('SELECT * FROM users WHERE id=%s', (id,)).fetchone()
     if not user:
         conn.close()
         return jsonify({'success': False, 'error': 'Utilisateur introuvable'}), 404
@@ -2549,9 +2507,9 @@ def delete_user(id):
             conn.close()
             return jsonify({'success': False, 'error': 'Impossible de supprimer le seul Super Administrateur'}), 403
 
-    conn.execute('DELETE FROM users WHERE id=?', (id,))
-    conn.execute('DELETE FROM course_assignments WHERE user_id=?', (id,))
-    conn.execute('DELETE FROM user_course_progress WHERE user_id=?', (id,))
+    conn.execute('DELETE FROM users WHERE id=%s', (id,))
+    conn.execute('DELETE FROM course_assignments WHERE user_id=%s', (id,))
+    conn.execute('DELETE FROM user_course_progress WHERE user_id=%s', (id,))
     conn.commit()
     conn.close()
     return jsonify({'success': True})
@@ -2608,14 +2566,16 @@ def create_assignment_rule():
     if not course_ids:
         return jsonify({'success': False, 'error': 'Veuillez sélectionner au moins une formation'}), 400
         
+    max_anciennete_days = int(max_anciennete_days) if max_anciennete_days not in (None, '') else None
     conn = get_db_connection()
     try:
         cur = conn.cursor()
         cur.execute('''
             INSERT INTO assignment_rules (name, description, target_direction, target_poste, target_contrat, max_anciennete_days, course_ids, is_active, created_by)
-            VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, 1, %s)
+            RETURNING id
         ''', (name, description, target_direction, target_poste, target_contrat, max_anciennete_days, json.dumps(course_ids), created_by))
-        new_id = cur.lastrowid
+        new_id = cur.fetchone()[0]
         conn.commit()
         conn.close()
         
@@ -2637,6 +2597,7 @@ def update_assignment_rule(id):
     target_poste = (data.get('target_poste') or '').strip()
     target_contrat = (data.get('target_contrat') or '').strip()
     max_anciennete_days = data.get('max_anciennete_days')
+    max_anciennete_days = int(max_anciennete_days) if max_anciennete_days not in (None, '') else None
     course_ids = data.get('course_ids') or []
     is_active = 1 if data.get('is_active', True) else 0
     
@@ -2647,8 +2608,8 @@ def update_assignment_rule(id):
     try:
         conn.execute('''
             UPDATE assignment_rules
-            SET name=?, description=?, target_direction=?, target_poste=?, target_contrat=?, max_anciennete_days=?, course_ids=?, is_active=?
-            WHERE id=?
+            SET name=%s, description=%s, target_direction=%s, target_poste=%s, target_contrat=%s, max_anciennete_days=%s, course_ids=%s, is_active=%s
+            WHERE id=%s
         ''', (name, description, target_direction, target_poste, target_contrat, max_anciennete_days, json.dumps(course_ids), is_active, id))
         conn.commit()
         conn.close()
@@ -2666,7 +2627,7 @@ def update_assignment_rule(id):
 def delete_assignment_rule(id):
     conn = get_db_connection()
     try:
-        conn.execute('DELETE FROM assignment_rules WHERE id=?', (id,))
+        conn.execute('DELETE FROM assignment_rules WHERE id=%s', (id,))
         conn.commit()
         conn.close()
         return jsonify({'success': True})
@@ -2737,15 +2698,16 @@ def manual_bulk_assign():
     try:
         now_dt = datetime.now()
         for cid in course_ids:
-            c_row = conn.execute("SELECT title, visibility FROM courses WHERE id = ?", (int(cid),)).fetchone()
+            c_row = conn.execute("SELECT title, visibility FROM courses WHERE id = %s", (int(cid),)).fetchone()
             is_pub = c_row and c_row['visibility'] == 'public'
             due_val = None if is_pub else calculate_business_deadline(now_dt, 10).strftime('%Y-%m-%d %H:%M:%S')
             
             for uid in user_ids:
                 cur = conn.cursor()
                 cur.execute('''
-                    INSERT OR IGNORE INTO course_assignments (user_id, course_id, assigned_by, status, due_date, is_overdue)
-                    VALUES (?, ?, ?, 'assigned', ?, 0)
+                    INSERT INTO course_assignments (user_id, course_id, assigned_by, status, due_date, is_overdue)
+                    VALUES (%s, %s, %s, 'assigned', %s, 0)
+                    ON CONFLICT (user_id, course_id) DO NOTHING
                 ''', (int(uid), int(cid), assigned_by, due_val))
                 if cur.rowcount > 0:
                     count += 1
@@ -2762,7 +2724,7 @@ def manual_bulk_assign():
 def revoke_assignment(id):
     conn = get_db_connection()
     try:
-        conn.execute('DELETE FROM course_assignments WHERE id=?', (id,))
+        conn.execute('DELETE FROM course_assignments WHERE id=%s', (id,))
         conn.commit()
         return jsonify({'success': True})
     except Exception as e:
@@ -2781,15 +2743,15 @@ def get_user_consent_status():
     """Vérifie si l'utilisateur a accepté la version en vigueur du Disclosure IA (Section 14)."""
     user_id = request.args.get('user_id')
     version = request.args.get('version', DISCLOSURE_CURRENT_VERSION)
-    if not user_id:
+    if not user_id or not str(user_id).isdigit():
         return jsonify({'error': 'user_id requis'}), 400
         
     conn = get_db_connection()
     row = conn.execute('''
         SELECT * FROM user_consents 
-        WHERE user_id = ? AND disclosure_version = ? AND status = 'accepted'
+        WHERE user_id = %s AND disclosure_version = %s AND status = 'accepted'
         ORDER BY id DESC LIMIT 1
-    ''', (user_id, version)).fetchone()
+    ''', (int(user_id), version)).fetchone()
     conn.close()
     
     return jsonify({
@@ -2814,10 +2776,10 @@ def save_user_consent():
     try:
         conn.execute('''
             INSERT INTO user_consents (user_id, disclosure_version, status, ip_address)
-            VALUES (?, ?, ?, ?)
-        ''', (user_id, version, status, ip_addr))
+            VALUES (%s, %s, %s, %s)
+        ''', (int(user_id), version, status, ip_addr))
         conn.commit()
-        log_audit_event(user_id, 'ACCEPT_DISCLOSURE', 'compliance', version, {'ip': ip_addr}, conn=conn)
+        log_audit_event(int(user_id), 'ACCEPT_DISCLOSURE', 'compliance', version, {'ip': ip_addr}, conn=conn)
         return jsonify({'success': True, 'version': version, 'status': status})
     except Exception as e:
         return jsonify({'error': str(e)}), 500
@@ -2839,12 +2801,12 @@ def user_activity_ping():
     try:
         conn.execute('''
             INSERT INTO active_user_pings (user_id, last_ping, course_id, module_id)
-            VALUES (?, CURRENT_TIMESTAMP, ?, ?)
+            VALUES (%s, CURRENT_TIMESTAMP, %s, %s)
             ON CONFLICT(user_id) DO UPDATE SET
                 last_ping = CURRENT_TIMESTAMP,
                 course_id = excluded.course_id,
                 module_id = excluded.module_id
-        ''', (user_id, course_id, module_id))
+        ''', (int(user_id), course_id, module_id))
         conn.commit()
         return jsonify({'success': True})
     except Exception as e:
@@ -2865,7 +2827,7 @@ def get_admin_active_users():
         FROM active_user_pings p
         JOIN users u ON p.user_id = u.id
         LEFT JOIN courses c ON p.course_id = c.id
-        WHERE p.last_ping >= datetime('now', '-5 minutes')
+        WHERE p.last_ping >= NOW() - INTERVAL '5 minutes'
         ORDER BY p.last_ping DESC
     ''').fetchall()
     conn.close()
@@ -2893,10 +2855,10 @@ def track_document_download():
     try:
         conn.execute('''
             INSERT INTO document_downloads (user_id, course_id, module_id, doc_type, filename)
-            VALUES (?, ?, ?, ?, ?)
-        ''', (user_id, course_id, module_id, doc_type, filename))
+            VALUES (%s, %s, %s, %s, %s)
+        ''', (int(user_id), int(course_id), int(module_id or 1), doc_type, filename))
         conn.commit()
-        log_audit_event(user_id, 'DOWNLOAD_DOCUMENT', 'document', filename, {
+        log_audit_event(int(user_id), 'DOWNLOAD_DOCUMENT', 'document', filename, {
             'course_id': course_id,
             'module_id': module_id,
             'doc_type': doc_type
@@ -2912,22 +2874,22 @@ def get_downloads_stats():
     """Retourne l'analyse complète des téléchargements (Section 33)."""
     conn = get_db_connection()
     total = conn.execute("SELECT COUNT(*) FROM document_downloads").fetchone()[0]
-    today = conn.execute("SELECT COUNT(*) FROM document_downloads WHERE date(downloaded_at) = date('now')").fetchone()[0]
-    week = conn.execute("SELECT COUNT(*) FROM document_downloads WHERE downloaded_at >= datetime('now', '-7 days')").fetchone()[0]
-    month = conn.execute("SELECT COUNT(*) FROM document_downloads WHERE downloaded_at >= datetime('now', '-30 days')").fetchone()[0]
+    today = conn.execute("SELECT COUNT(*) FROM document_downloads WHERE DATE(downloaded_at) = CURRENT_DATE").fetchone()[0]
+    week = conn.execute("SELECT COUNT(*) FROM document_downloads WHERE downloaded_at >= NOW() - INTERVAL '7 days'").fetchone()[0]
+    month = conn.execute("SELECT COUNT(*) FROM document_downloads WHERE downloaded_at >= NOW() - INTERVAL '30 days'").fetchone()[0]
     
     by_course = conn.execute('''
         SELECT c.title as course_title, COUNT(d.id) as count
         FROM document_downloads d
         JOIN courses c ON d.course_id = c.id
-        GROUP BY d.course_id ORDER BY count DESC LIMIT 10
+        GROUP BY d.course_id, c.title ORDER BY count DESC LIMIT 10
     ''').fetchall()
     
     by_user = conn.execute('''
         SELECT u.matricule, u.nom, u.prenom, COUNT(d.id) as count
         FROM document_downloads d
         JOIN users u ON d.user_id = u.id
-        GROUP BY d.user_id ORDER BY count DESC LIMIT 10
+        GROUP BY d.user_id, u.matricule, u.nom, u.prenom ORDER BY count DESC LIMIT 10
     ''').fetchall()
 
     by_type = conn.execute('''
@@ -2979,9 +2941,9 @@ def get_admin_stats_v2():
     
     # 2. KPI Utilisateurs
     users_total = conn.execute("SELECT COUNT(*) FROM users WHERE role = 'user'").fetchone()[0]
-    actifs_now = conn.execute("SELECT COUNT(*) FROM active_user_pings WHERE last_ping >= datetime('now', '-5 minutes')").fetchone()[0]
-    connectes_today = conn.execute("SELECT COUNT(DISTINCT user_id) FROM audit_logs WHERE action = 'LOGIN' AND date(created_at) = date('now')").fetchone()[0]
-    connectes_week = conn.execute("SELECT COUNT(DISTINCT user_id) FROM audit_logs WHERE action = 'LOGIN' AND created_at >= datetime('now', '-7 days')").fetchone()[0]
+    actifs_now = conn.execute("SELECT COUNT(*) FROM active_user_pings WHERE last_ping >= NOW() - INTERVAL '5 minutes'").fetchone()[0]
+    connectes_today = conn.execute("SELECT COUNT(DISTINCT user_id) FROM audit_logs WHERE action = 'LOGIN' AND DATE(created_at) = CURRENT_DATE").fetchone()[0]
+    connectes_week = conn.execute("SELECT COUNT(DISTINCT user_id) FROM audit_logs WHERE action = 'LOGIN' AND created_at >= NOW() - INTERVAL '7 days'").fetchone()[0]
     jamais_connectes = conn.execute("SELECT COUNT(*) FROM users WHERE role = 'user' AND id NOT IN (SELECT DISTINCT user_id FROM audit_logs WHERE action = 'LOGIN')").fetchone()[0]
     ayant_commence = conn.execute("SELECT COUNT(DISTINCT user_id) FROM user_course_progress WHERE progress_percent > 0").fetchone()[0]
     ayant_termine = conn.execute("SELECT COUNT(DISTINCT user_id) FROM user_course_progress WHERE completed_training = 1").fetchone()[0]
@@ -3017,7 +2979,7 @@ def get_admin_stats_v2():
         SELECT COUNT(*) FROM course_assignments 
         WHERE status NOT IN ('completed', 'passed')
           AND due_date IS NOT NULL 
-          AND due_date >= ? AND due_date <= ?
+          AND due_date >= %s AND due_date <= %s
     ''', (now_str, three_days_str)).fetchone()[0]
 
     # 6. Activité par Formation (Section 20)
@@ -3026,8 +2988,8 @@ def get_admin_stats_v2():
             c.id, c.title, c.domain, c.duration, c.visibility,
             (SELECT COUNT(DISTINCT ca.user_id) FROM course_assignments ca WHERE ca.course_id = c.id) AS inscrits,
             (SELECT COUNT(DISTINCT ucp.user_id) FROM user_course_progress ucp WHERE ucp.course_id = c.id AND ucp.progress_percent > 0) AS actifs,
-            (SELECT COUNT(DISTINCT p.user_id) FROM active_user_pings p WHERE p.course_id = c.id AND p.last_ping >= datetime('now', '-5 minutes')) AS connectes,
-            (SELECT ROUND(AVG(ucp.progress_percent), 1) FROM user_course_progress ucp WHERE ucp.course_id = c.id) AS progression_moyenne,
+            (SELECT COUNT(DISTINCT p.user_id) FROM active_user_pings p WHERE p.course_id = c.id AND p.last_ping >= NOW() - INTERVAL '5 minutes') AS connectes,
+            (SELECT ROUND(AVG(ucp.progress_percent)::numeric, 1) FROM user_course_progress ucp WHERE ucp.course_id = c.id) AS progression_moyenne,
             (SELECT COUNT(*) FROM user_course_progress ucp WHERE ucp.course_id = c.id AND ucp.completed_training = 1) AS termines
         FROM courses c
         ORDER BY c.id DESC
@@ -3050,8 +3012,8 @@ def get_admin_stats_v2():
             ca.id as assignment_id, ca.assigned_at, ca.due_date,
             u.id as user_id, u.matricule, u.nom, u.prenom, u.direction, u.poste, u.email,
             c.id as course_id, c.title as course_title,
-            CAST(ROUND(JULIANDAY('now') - JULIANDAY(ca.due_date)) AS INTEGER) as delay_days,
-            ROUND(JULIANDAY('now') - JULIANDAY(ca.due_date), 1) as days_overdue
+            CAST(ROUND((EXTRACT(EPOCH FROM (NOW() - NULLIF(ca.due_date, '')::timestamp)) / 86400.0)::numeric) AS INTEGER) as delay_days,
+            ROUND((EXTRACT(EPOCH FROM (NOW() - NULLIF(ca.due_date, '')::timestamp)) / 86400.0)::numeric, 1) as days_overdue
         FROM course_assignments ca
         JOIN users u ON ca.user_id = u.id
         JOIN courses c ON ca.course_id = c.id
@@ -3068,7 +3030,7 @@ def get_admin_stats_v2():
         FROM active_user_pings p
         JOIN users u ON p.user_id = u.id
         LEFT JOIN courses c ON p.course_id = c.id
-        WHERE p.last_ping >= datetime('now', '-5 minutes')
+        WHERE p.last_ping >= NOW() - INTERVAL '5 minutes'
         ORDER BY p.last_ping DESC
     ''').fetchall()
 
@@ -3077,14 +3039,14 @@ def get_admin_stats_v2():
         SELECT c.title as course_title, d.doc_type, COUNT(d.id) as total_downloads, COUNT(DISTINCT d.user_id) as unique_users, MAX(d.downloaded_at) as last_download_at
         FROM document_downloads d
         JOIN courses c ON d.course_id = c.id
-        GROUP BY d.course_id, d.doc_type ORDER BY total_downloads DESC LIMIT 15
+        GROUP BY d.course_id, c.title, d.doc_type ORDER BY total_downloads DESC LIMIT 15
     ''').fetchall()
 
     downloads_by_user = conn.execute('''
         SELECT u.id, u.nom, u.prenom, u.matricule, COUNT(d.id) as total_downloads
         FROM document_downloads d
         JOIN users u ON d.user_id = u.id
-        GROUP BY u.id ORDER BY total_downloads DESC LIMIT 15
+        GROUP BY u.id, u.nom, u.prenom, u.matricule ORDER BY total_downloads DESC LIMIT 15
     ''').fetchall()
 
     # Volume horaire total du catalogue
@@ -3162,7 +3124,7 @@ def get_admin_stats_v2():
 def get_user_timeline(user_id):
     """Génère la timeline pédagogique détaillée d'un collaborateur (Section 23 & 24)."""
     conn = get_db_connection()
-    user = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+    user = conn.execute("SELECT * FROM users WHERE id = %s", (user_id,)).fetchone()
     if not user:
         conn.close()
         return jsonify({'error': 'Utilisateur introuvable'}), 404
@@ -3174,7 +3136,7 @@ def get_user_timeline(user_id):
     
     # 1. Événements d'audit (connexions, disclosure...)
     audits = conn.execute('''
-        SELECT * FROM audit_logs WHERE user_id = ? ORDER BY created_at ASC
+        SELECT * FROM audit_logs WHERE user_id = %s ORDER BY created_at ASC
     ''', (user_id,)).fetchall()
     for a in audits:
         timeline.append({
@@ -3190,7 +3152,7 @@ def get_user_timeline(user_id):
         SELECT ca.*, c.title as course_title 
         FROM course_assignments ca
         JOIN courses c ON ca.course_id = c.id
-        WHERE ca.user_id = ?
+        WHERE ca.user_id = %s
         ORDER BY ca.assigned_at ASC
     ''', (user_id,)).fetchall()
     for asg in assigns:
@@ -3207,7 +3169,7 @@ def get_user_timeline(user_id):
         SELECT ucp.*, c.title as course_title 
         FROM user_course_progress ucp
         JOIN courses c ON ucp.course_id = c.id
-        WHERE ucp.user_id = ?
+        WHERE ucp.user_id = %s
     ''', (user_id,)).fetchall()
     for p in progs:
         if p['updated_at']:
@@ -3224,7 +3186,7 @@ def get_user_timeline(user_id):
         SELECT d.*, c.title as course_title 
         FROM document_downloads d
         JOIN courses c ON d.course_id = c.id
-        WHERE d.user_id = ?
+        WHERE d.user_id = %s
         ORDER BY d.downloaded_at ASC
     ''', (user_id,)).fetchall()
     for d in downloads:
@@ -3241,7 +3203,7 @@ def get_user_timeline(user_id):
         SELECT e.*, c.title as course_title 
         FROM course_evaluations e
         JOIN courses c ON e.course_id = c.id
-        WHERE e.user_id = ?
+        WHERE e.user_id = %s
         ORDER BY e.completed_at ASC
     ''', (user_id,)).fetchall()
     for ev in evals:
@@ -3258,7 +3220,7 @@ def get_user_timeline(user_id):
         SELECT o.*, c.title as course_title 
         FROM oral_evaluations o
         JOIN courses c ON o.course_id = c.id
-        WHERE o.user_id = ?
+        WHERE o.user_id = %s
         ORDER BY o.created_at ASC
     ''', (user_id,)).fetchall()
     for o in orals:
@@ -3303,9 +3265,9 @@ def export_admin_pilotage():
             COALESCE(ca.due_date, 'Aucune') AS "Date_Echeance_10J",
             CASE WHEN ca.is_overdue = 1 THEN 'OUI' ELSE 'NON' END AS "En_Retard",
             ca.status AS "Statut_Parcours",
-            COALESCE(ca.qcm_score, '-') AS "Score_QCM_70pct",
-            COALESCE(ca.oral_score, '-') AS "Score_Oral_30pct",
-            COALESCE(ca.final_score, '-') AS "Score_Final_Combiné",
+            COALESCE(ca.qcm_score::text, '-') AS "Score_QCM_70pct",
+            COALESCE(ca.oral_score::text, '-') AS "Score_Oral_30pct",
+            COALESCE(ca.final_score::text, '-') AS "Score_Final_Combiné",
             CASE WHEN ca.passed = 1 THEN 'VALIDÉ' ELSE 'NON VALIDÉ' END AS "Certification_SGCI",
             COALESCE(ucp.progress_percent, 0) AS "Progression_pct"
         FROM users u
@@ -3336,7 +3298,7 @@ def download_course_document(course_id, doc_type):
         return jsonify({'error': 'Format de document non supporté (seuls PDF et PPTX sont autorisés)'}), 400
 
     conn = get_db_connection()
-    course = conn.execute("SELECT * FROM courses WHERE id = ?", (course_id,)).fetchone()
+    course = conn.execute("SELECT * FROM courses WHERE id = %s", (course_id,)).fetchone()
     if not course:
         conn.close()
         return jsonify({'error': 'Formation introuvable'}), 404
@@ -3382,7 +3344,7 @@ def download_course_document(course_id, doc_type):
         try:
             conn.execute('''
                 INSERT INTO document_downloads (course_id, user_id, doc_type, filename, downloaded_at)
-                VALUES (?, ?, ?, ?, datetime('now'))
+                VALUES (%s, %s, %s, %s, CURRENT_TIMESTAMP)
             ''', (course_id, user_id, doc_type_clean.upper(), standard_name))
             conn.commit()
         except Exception as e:
@@ -3405,7 +3367,7 @@ def serve_pdf(filename):
     if is_download:
         ext = filename.split('.')[-1].lower() if '.' in filename else 'pdf'
         conn = get_db_connection()
-        course = conn.execute("SELECT * FROM courses WHERE pdf_url LIKE ? OR pptx_url LIKE ?", 
+        course = conn.execute("SELECT * FROM courses WHERE pdf_url LIKE %s OR pptx_url LIKE %s", 
                               (f"%{filename}%", f"%{filename}%")).fetchone()
         conn.close()
         if course:
@@ -3428,12 +3390,12 @@ def check_superadmin_auth():
         request.args.get('user_id') or 
         (request.is_json and request.json and request.json.get('user_id'))
     )
-    if not user_id:
+    if not user_id or not str(user_id).isdigit():
         return None, (jsonify({'success': False, 'error': 'Authentification requise'}), 401)
     
     conn = get_db_connection()
     try:
-        user = conn.execute("SELECT id, matricule, nom, prenom, role FROM users WHERE id = ?", (user_id,)).fetchone()
+        user = conn.execute("SELECT id, matricule, nom, prenom, role FROM users WHERE id = %s", (int(user_id),)).fetchone()
     finally:
         conn.close()
         

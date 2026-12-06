@@ -1,4 +1,4 @@
 // Configuration publique de l'application
-window.config = {
-    GEMINI_API_KEY: ""
-};
+//window.config = {
+ //   GEMINI_API_KEY: ""
+//};
