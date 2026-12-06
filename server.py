@@ -661,8 +661,11 @@ def _async_course_creation_worker(task_id, raw_filepath, title, desc, domain, du
 
     try:
         on_progress("Traitement du document et initialisation...", 10)
-        import pythoncom
-        pythoncom.CoInitialize()
+        try:
+            import pythoncom
+            pythoncom.CoInitialize()
+        except ImportError:
+            pythoncom = None
         try:
             gen_result = generate_course_from_file(
                 raw_filepath=raw_filepath,
@@ -676,8 +679,9 @@ def _async_course_creation_worker(task_id, raw_filepath, title, desc, domain, du
                 tutor_voice=edge_voice
             )
         finally:
-            try: pythoncom.CoUninitialize()
-            except Exception: pass
+            if pythoncom is not None:
+                try: pythoncom.CoUninitialize()
+                except Exception: pass
 
         if os.path.exists(raw_filepath):
             try: os.remove(raw_filepath)
@@ -3490,5 +3494,6 @@ def serve_static(path):
     return send_from_directory(basedir, path)
 
 if __name__ == '__main__':
-    print("Démarrage du serveur Flask sur le port 8092...")
-    app.run(port=8092, host='0.0.0.0', debug=False)
+    port = int(os.environ.get("PORT", 8092))
+    print(f"Démarrage du serveur Flask sur le port {port}...")
+    app.run(port=port, host='0.0.0.0', debug=False)

@@ -12,13 +12,40 @@ from pptx.util import Inches, Pt
 from pptx.dml.color import RGBColor
 from pptx.enum.text import PP_ALIGN, MSO_ANCHOR
 from pptx.enum.shapes import MSO_SHAPE
-import comtypes.client
+try:
+    import comtypes.client
+except ImportError:
+    comtypes = None
 from dotenv import load_dotenv
 import chromadb
 from pydub import AudioSegment
 from fpdf import FPDF
 from datetime import datetime
 import unicodedata
+
+
+def _get_ffmpeg_exe():
+    """Retourne le chemin vers ffmpeg (système ou imageio-ffmpeg pour Render/Linux)."""
+    exe = shutil.which("ffmpeg")
+    if exe:
+        return exe
+    try:
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe()
+    except Exception:
+        return "ffmpeg"
+
+
+_FFMPEG_BIN = _get_ffmpeg_exe()
+if _FFMPEG_BIN and _FFMPEG_BIN != "ffmpeg":
+    AudioSegment.converter = _FFMPEG_BIN
+    try:
+        # S'assurer que pydub et whisper trouvent aussi ffmpeg via PATH
+        _ffmpeg_dir = os.path.dirname(_FFMPEG_BIN)
+        if _ffmpeg_dir and _ffmpeg_dir not in os.environ.get("PATH", ""):
+            os.environ["PATH"] = _ffmpeg_dir + os.pathsep + os.environ.get("PATH", "")
+    except Exception:
+        pass
 
 def generate_standard_document_name(arg1, arg2, module_idx=1, version_or_ext=1, ext="pdf"):
     """
@@ -115,7 +142,7 @@ def extract_audio_from_video(video_path, output_audio_path):
     Permet de réduire le volume de 90-95% pour un traitement ultra-rapide par Gemini.
     """
     cmd = [
-        "ffmpeg", "-y", "-i", video_path,
+        _get_ffmpeg_exe(), "-y", "-i", video_path,
         "-vn", "-ar", "16000", "-ac", "1", "-b:a", "64k",
         output_audio_path
     ]
@@ -902,23 +929,39 @@ def generate_course_from_file(raw_filepath, base_filename, title, domain, output
     with open(timestamps_path, "w", encoding="utf-8") as f:
         json.dump(timestamps, f)
     
-    # 6. Conversion en PDF avec comtypes (PowerPoint)
+    # 6. Conversion en PDF (PowerPoint COM sous Windows, LibreOffice ou fallback FPDF sous Linux/Render)
     print("Conversion PPTX -> PDF...")
     if progress_callback: progress_callback("Conversion en PDF...", 90)
     pdf_path = os.path.join(output_dir, f"{base_filename}.pdf")
     pdf_converted = False
-    try:
-        comtypes.CoInitialize()
-        powerpoint = comtypes.client.CreateObject("Powerpoint.Application")
-        powerpoint.Visible = 1
-        presentation = powerpoint.Presentations.Open(os.path.abspath(pptx_path), WithWindow=False)
-        presentation.SaveAs(os.path.abspath(pdf_path), 32)
-        presentation.Close()
-        powerpoint.Quit()
-        comtypes.CoUninitialize()
-        pdf_converted = True
-    except Exception as e:
-        print(f"Erreur de conversion PowerPoint COM : {e}")
+    if comtypes is not None and os.name == "nt":
+        try:
+            comtypes.CoInitialize()
+            powerpoint = comtypes.client.CreateObject("Powerpoint.Application")
+            powerpoint.Visible = 1
+            presentation = powerpoint.Presentations.Open(os.path.abspath(pptx_path), WithWindow=False)
+            presentation.SaveAs(os.path.abspath(pdf_path), 32)
+            presentation.Close()
+            powerpoint.Quit()
+            comtypes.CoUninitialize()
+            pdf_converted = True
+        except Exception as e:
+            print(f"Erreur de conversion PowerPoint COM : {e}")
+    else:
+        soffice = shutil.which("libreoffice") or shutil.which("soffice")
+        if soffice:
+            try:
+                subprocess.run(
+                    [soffice, "--headless", "--convert-to", "pdf", "--outdir", os.path.abspath(output_dir), os.path.abspath(pptx_path)],
+                    check=True,
+                    timeout=120
+                )
+                if os.path.exists(pdf_path):
+                    pdf_converted = True
+            except Exception as lo_err:
+                print(f"Erreur de conversion LibreOffice : {lo_err}")
+
+    if not pdf_converted:
         try:
             # Fallback FPDF avec support image et logo
             clean_sommaire = [re.sub(r'^\s*(\d+[\.\)\-]\s*)+', '', pt).strip() for pt in course_data.get("sommaire", [])]

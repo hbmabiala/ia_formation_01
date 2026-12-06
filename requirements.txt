@@ -1,10 +1,14 @@
-﻿chromadb==1.5.9
-comtypes==1.4.16
+chromadb==1.5.9
+comtypes==1.4.16; sys_platform == "win32"
 edge_tts==7.3.1
 Flask==3.1.3
 flask_cors==6.0.5
 fpdf2==2.8.8
+google-genai==2.23.0
+gunicorn
+imageio-ffmpeg
 openai_whisper==20250625
+openpyxl==3.1.5
 pandas==3.1.2
 protobuf==7.36.2
 psycopg2-binary==2.9.13
@@ -13,6 +17,5 @@ pymupdf==2.2
 pypdf==7.2.0
 python-dotenv==1.2.4
 python_pptx==1.0.2
+pywin32==311; sys_platform == "win32"
 Werkzeug==3.1.9
-gunicorn
-# Get-Content requirements.txt -Encoding UTF8
