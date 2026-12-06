@@ -3491,4 +3491,4 @@ def serve_static(path):
 
 if __name__ == '__main__':
     print("Démarrage du serveur Flask sur le port 8092...")
-    app.run(port=8092, host='0.0.0.0', debug=True)
+    app.run(port=8092, host='0.0.0.0', debug=False)
