@@ -235,6 +235,23 @@ def extract_document_text_and_chunks(raw_filepath, base_filename, chunk_size=800
             
     return chunks
 
+def _latin1_safe(text):
+    """Convertit les caractères Unicode courants en équivalents compatibles Latin-1/Helvetica."""
+    if text is None:
+        return ""
+    s = str(text)
+    replacements = {
+        "\u2018": "'", "\u2019": "'", "\u201a": "'",
+        "\u201c": '"', "\u201d": '"', "\u201e": '"',
+        "\u2013": "-", "\u2014": "-", "\u2212": "-",
+        "\u2022": "-", "\u2026": "...", "\u00a0": " ",
+        "\u0153": "oe", "\u0152": "OE", "\u20ac": "EUR",
+    }
+    for k, v in replacements.items():
+        s = s.replace(k, v)
+    return s.encode("latin-1", "replace").decode("latin-1")
+
+
 class PDFGenerator(FPDF):
     def header(self):
         # Ligne supérieure rouge SGCI
@@ -249,7 +266,7 @@ class PDFGenerator(FPDF):
         self.set_font('helvetica', '', 9)
         self.set_text_color(100, 116, 139)
         self.set_x(15)
-        self.cell(160, 8, "Société Générale Côte d'Ivoire  •  MALAM'IA  •  Généré par MALAM'IA", align='L')
+        self.cell(160, 8, _latin1_safe("Société Générale Côte d'Ivoire  |  MALAM'IA  |  Généré par MALAM'IA"), align='L')
         self.set_font('helvetica', 'B', 9)
         self.set_text_color(15, 23, 42)
         self.cell(107, 8, f"{self.page_no()}", align='R')
@@ -277,19 +294,15 @@ def generate_pdf_fallback(slides_data, output_path, image_path=None, logo_path=N
         pdf.set_xy(22, 14)
         pdf.set_font('helvetica', 'B', 18)
         pdf.set_text_color(15, 23, 42)
-        titre = slide.get('titre', 'Diapositive')
-        try:
-            titre_safe = titre.encode('latin-1', 'replace').decode('latin-1')
-        except Exception:
-            titre_safe = titre
-        pdf.cell(215, 12, titre_safe, align='L')
+        titre = slide.get('titre') or slide.get('title') or 'Diapositive'
+        pdf.cell(215, 12, _latin1_safe(titre), align='L')
         
         # Ligne séparatrice
         pdf.set_draw_color(226, 232, 240)
         pdf.line(15, 29, 282, 29)
         
         # Contenu
-        puces = slide.get('puces', [])
+        puces = slide.get('puces') or slide.get('bullets') or []
         clean_puces = [re.sub(r'^\s*(\d+[\.\)\-]\s*)+', '', p).strip() for p in puces]
         clean_puces = [re.sub(r'^[•\-\*]\s*', '', p).strip() for p in clean_puces]
         
@@ -322,11 +335,7 @@ def generate_pdf_fallback(slides_data, output_path, image_path=None, logo_path=N
                 pdf.set_xy(22, cur_y + 2)
                 pdf.set_font('helvetica', '', 11)
                 pdf.set_text_color(15, 23, 42)
-                try:
-                    puce_safe = puce.encode('latin-1', 'replace').decode('latin-1')
-                except Exception:
-                    puce_safe = puce
-                pdf.multi_cell(card_w - 9, 6, puce_safe, align='L')
+                pdf.multi_cell(card_w - 9, 6, _latin1_safe(puce), align='L')
 
     pdf.output(output_path)
 

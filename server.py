@@ -25,7 +25,8 @@ from ai_generator import (
     generate_quiz_for_course_content, 
     evaluate_and_diagnose_submission,
     generate_standard_document_name,
-    get_archived_course_path
+    get_archived_course_path,
+    generate_pdf_fallback
 )
 
 load_dotenv(override=True)
@@ -478,6 +479,69 @@ os.makedirs(UPLOAD_FOLDER, exist_ok=True)
 os.makedirs(PDF_FOLDER, exist_ok=True)
 os.makedirs(THUMBNAILS_FOLDER, exist_ok=True)
 
+
+def _ensure_course_pdf(course_dict, conn=None):
+    """Régénère le PDF de présentation depuis slides_data s'il est manquant en base ou sur disque."""
+    pdf_url = (course_dict.get('pdf_url') or '').strip()
+    if pdf_url:
+        rel_path = os.path.join(PDF_FOLDER, os.path.basename(pdf_url))
+        if os.path.exists(rel_path):
+            return pdf_url
+
+    raw_slides = course_dict.get('slides_data')
+    slides = []
+    if isinstance(raw_slides, list):
+        slides = raw_slides
+    elif isinstance(raw_slides, str) and raw_slides.strip():
+        try:
+            slides = json.loads(raw_slides)
+        except Exception:
+            slides = []
+
+    if not slides:
+        return pdf_url
+
+    base = (course_dict.get('base_filename') or '').strip()
+    if not base and course_dict.get('pptx_url'):
+        base = os.path.splitext(os.path.basename(course_dict['pptx_url']))[0]
+    if not base and pdf_url:
+        base = os.path.splitext(os.path.basename(pdf_url))[0]
+    if not base:
+        base = f"course_{course_dict.get('id') or uuid.uuid4()}"
+
+    target_pdf_path = os.path.join(PDF_FOLDER, f"{base}.pdf")
+    new_pdf_url = f"/{PDF_FOLDER}/{base}.pdf"
+    try:
+        logo = "logo.png" if os.path.exists("logo.png") else None
+        generate_pdf_fallback(slides, target_pdf_path, logo_path=logo)
+        if os.path.exists(target_pdf_path):
+            course_dict['pdf_url'] = new_pdf_url
+            if new_pdf_url != pdf_url and course_dict.get('id'):
+                close_conn = False
+                if conn is None:
+                    conn = get_db_connection()
+                    close_conn = True
+                try:
+                    conn.execute("UPDATE courses SET pdf_url = %s WHERE id = %s", (new_pdf_url, course_dict['id']))
+                    conn.commit()
+                except Exception:
+                    pass
+                finally:
+                    if close_conn:
+                        conn.close()
+            return new_pdf_url
+    except Exception as e:
+        print(f"Erreur régénération PDF cours {course_dict.get('id')}: {e}")
+    return pdf_url
+
+
+@app.route('/api/live_config', methods=['GET'])
+def get_live_config():
+    """Fournit la configuration runtime Gemini Live depuis les variables d'environnement serveur."""
+    return jsonify({
+        'gemini_api_key': (os.getenv('GEMINI_API_KEY') or '').strip()
+    })
+
 # Configuration FPDF pour le rendu (Format Paysage)
 class PDF(FPDF):
     def header(self):
@@ -841,6 +905,7 @@ def get_courses():
         # Parse JSON
         c['script'] = json.loads(c['script']) if c.get('script') else []
         c['slides_data'] = json.loads(c['slides_data']) if c.get('slides_data') else []
+        c['pdf_url'] = _ensure_course_pdf(c)
         
         c_vis = c.get('visibility') or 'public'
         c['visibility'] = c_vis
@@ -3311,6 +3376,8 @@ def download_course_document(course_id, doc_type):
     course_title = course_dict.get('title') or f"Formation_{course_id}"
     
     # Identifier le fichier source sur disque
+    if doc_type_clean == 'pdf':
+        _ensure_course_pdf(course_dict, conn=conn)
     rel_url = course_dict.get('pdf_url') if doc_type_clean == 'pdf' else course_dict.get('pptx_url')
     if not rel_url:
         conn.close()
@@ -3367,6 +3434,20 @@ def download_course_document(course_id, doc_type):
 # Route pour servir les fichiers statiques (le PDF)
 @app.route('/static/courses/<path:filename>')
 def serve_pdf(filename):
+    target_path = os.path.join(PDF_FOLDER, filename)
+    if filename.lower().endswith('.pdf') and not os.path.exists(target_path):
+        base = os.path.splitext(os.path.basename(filename))[0]
+        conn_r = get_db_connection()
+        try:
+            c_row = conn_r.execute(
+                "SELECT * FROM courses WHERE pdf_url LIKE %s OR base_filename = %s LIMIT 1",
+                (f"%{filename}%", base)
+            ).fetchone()
+            if c_row:
+                _ensure_course_pdf(dict(c_row), conn=conn_r)
+        finally:
+            conn_r.close()
+
     is_download = request.args.get('download') == '1'
     if is_download:
         ext = filename.split('.')[-1].lower() if '.' in filename else 'pdf'

@@ -2915,6 +2915,11 @@ window.toggleHologramDiscussion = async function() {
         disconnect();
         setHologramState('idle');
     } else {
+        const liveKey = await resolveGeminiApiKey();
+        if (!liveKey) {
+            alert("Clé API Gemini manquante côté serveur (GEMINI_API_KEY).");
+            return;
+        }
         setHologramState('connecting');
         await connect();
     }
@@ -3214,6 +3219,9 @@ function startPresentationMode(id, startFromSlide = 1) {
     if (btnResume) btnResume.style.display = 'none';
     
     currentCourse = course;
+    presentationPdfDoc = null;
+    presentationPageNum = startFromSlide;
+    presentationTotalPages = (Array.isArray(course.slides_data) && course.slides_data.length) ? course.slides_data.length : 1;
     window.navigateTo('presentation');
     
     document.getElementById('presentation-title').innerText = course.title;
@@ -3277,7 +3285,7 @@ function startPresentationMode(id, startFromSlide = 1) {
     }
     closePresentationEndModal();
     
-    // 1. Charger le document PDF
+    // 1. Charger le document PDF (ou basculer sur le rendu HTML des diapositives si PDF indisponible)
     if (course.pdf_url) {
         const url = getBackendUrl(course.pdf_url);
         pdfjsLib.getDocument(url).promise.then(doc => {
@@ -3289,9 +3297,15 @@ function startPresentationMode(id, startFromSlide = 1) {
                 renderPresentationPage(presentationPageNum);
             });
         }).catch(err => {
-            if (loadingEl) loadingEl.innerText = "Erreur de chargement du PDF de la présentation.";
             console.error("Erreur PDF présentation:", err);
+            if (!renderHtmlSlideFallback(course, startFromSlide, loadingEl, canvasEl)) {
+                if (loadingEl) loadingEl.innerText = "Erreur de chargement du PDF de la présentation.";
+            }
         });
+    } else {
+        if (!renderHtmlSlideFallback(course, startFromSlide, loadingEl, canvasEl)) {
+            if (loadingEl) loadingEl.innerText = "Aucun support PDF disponible pour cette formation.";
+        }
     }
     
     // 2. Initialiser l'audio et les timestamps
@@ -3368,7 +3382,20 @@ function startPresentationMode(id, startFromSlide = 1) {
 let currentPresRenderTask = null;
 
 function renderPresentationPage(num) {
-    if (!presentationPdfDoc) return;
+    if (!presentationPdfDoc) {
+        if (currentCourse && Array.isArray(currentCourse.slides_data) && currentCourse.slides_data.length > 0) {
+            presentationTotalPages = currentCourse.slides_data.length;
+            presentationPageNum = Math.max(1, Math.min(num, presentationTotalPages));
+            const loadingEl = document.getElementById('presentation-loading');
+            const canvasEl = document.getElementById('presentation-canvas');
+            renderHtmlSlideFallback(currentCourse, presentationPageNum, loadingEl, canvasEl);
+            const fsPageInfo = document.getElementById('fs-page-info');
+            if (fsPageInfo) fsPageInfo.innerText = `${presentationPageNum} / ${presentationTotalPages}`;
+            const progBar = document.getElementById('presentation-progress-bar');
+            if (progBar) progBar.style.width = ((presentationPageNum / presentationTotalPages) * 100) + '%';
+        }
+        return;
+    }
     presentationPageNum = num;
     try {
         sessionStorage.setItem('ia_formation_presentation_slide', num);
@@ -4031,20 +4058,70 @@ let playbackContext = null;
 let nextPlayTime = 0;
 
 const micBtn = document.getElementById('mic-btn');
-const apiKey = window.config ? window.config.GEMINI_API_KEY : null;
+let apiKey = (window.config && window.config.GEMINI_API_KEY) ? window.config.GEMINI_API_KEY : null;
 
-micBtn.addEventListener('click', async () => {
-    if (!apiKey || apiKey === 'votre_cle_api_gemini_ici') {
-        alert("Veuillez configurer votre clé API dans le fichier config.js");
-        return;
+async function resolveGeminiApiKey() {
+    if (apiKey && apiKey !== 'votre_cle_api_gemini_ici') return apiKey;
+    if (window.config && window.config.GEMINI_API_KEY && window.config.GEMINI_API_KEY !== 'votre_cle_api_gemini_ici') {
+        apiKey = window.config.GEMINI_API_KEY;
+        return apiKey;
     }
+    try {
+        const resp = await fetch(getBackendUrl('/api/live_config'));
+        if (resp.ok) {
+            const cfg = await resp.json();
+            if (cfg && cfg.gemini_api_key) {
+                apiKey = cfg.gemini_api_key;
+                window.config = window.config || {};
+                window.config.GEMINI_API_KEY = apiKey;
+                return apiKey;
+            }
+        }
+    } catch (e) {
+        console.warn("Impossible de récupérer la configuration Live :", e);
+    }
+    return null;
+}
 
-    if (isConnected) {
-        disconnect();
-    } else {
-        await connect();
-    }
-});
+function renderHtmlSlideFallback(course, slideNum, loadingEl, canvasEl) {
+    const slides = Array.isArray(course && course.slides_data) ? course.slides_data : [];
+    if (!slides.length || !loadingEl) return false;
+    const total = slides.length;
+    const idx = Math.max(0, Math.min(total - 1, (parseInt(slideNum) || 1) - 1));
+    const s = slides[idx] || {};
+    const titre = s.titre || s.title || course.title || `Diapositive ${idx + 1}`;
+    const puces = Array.isArray(s.puces) ? s.puces : (Array.isArray(s.bullets) ? s.bullets : []);
+    if (canvasEl) canvasEl.style.display = 'none';
+    loadingEl.style.display = 'block';
+    loadingEl.innerHTML = `
+        <div style="max-width:860px;margin:16px auto;background:#fff;border:1px solid #e2e8f0;border-left:5px solid #e9041e;border-radius:12px;padding:28px 32px;text-align:left;box-shadow:0 4px 14px rgba(15,23,42,0.06);">
+            <div style="font-size:12px;font-weight:700;color:#e9041e;text-transform:uppercase;margin-bottom:6px;">Diapositive ${idx + 1} / ${total}</div>
+            <h2 style="margin:0 0 18px 0;color:#0f172a;font-size:22px;">${titre}</h2>
+            <ul style="margin:0;padding-left:20px;color:#1e293b;font-size:16px;line-height:1.7;">
+                ${puces.map(p => `<li style="margin-bottom:8px;">${p}</li>`).join('')}
+            </ul>
+        </div>
+    `;
+    const pageInfo = document.getElementById('presentation-page-info');
+    if (pageInfo) pageInfo.innerText = `${idx + 1} / ${total}`;
+    return true;
+}
+
+if (micBtn) {
+    micBtn.addEventListener('click', async () => {
+        const liveKey = await resolveGeminiApiKey();
+        if (!liveKey) {
+            alert("Veuillez configurer GEMINI_API_KEY côté serveur ou dans config.js");
+            return;
+        }
+
+        if (isConnected) {
+            disconnect();
+        } else {
+            await connect();
+        }
+    });
+}
 
 function getCurrentPageContext() {
     const isAdminOrSuper = currentUser && (currentUser.role === 'admin' || currentUser.role === 'superadmin');
@@ -4152,18 +4229,25 @@ function getSlideTeachingPayload(slideNum) {
 
 async function connect() {
     const pageCtx = getCurrentPageContext();
+    const liveKey = await resolveGeminiApiKey();
+    if (!liveKey) {
+        alert("Clé API Gemini manquante côté serveur (GEMINI_API_KEY).");
+        resetUI();
+        setHologramState('idle');
+        return;
+    }
     try {
         recordingContext = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 16000 });
         playbackContext = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 24000 });
         nextPlayTime = playbackContext.currentTime;
-        micBtn.innerText = pageCtx.connectingText;
+        if (micBtn) micBtn.innerText = pageCtx.connectingText;
     } catch (e) {
         console.error(e);
         resetUI();
         return;
     }
 
-    const url = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContent?key=${apiKey}`;
+    const url = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContent?key=${encodeURIComponent(liveKey)}`;
     ws = new WebSocket(url);
 
     ws.onopen = () => {
